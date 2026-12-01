@@ -50,11 +50,13 @@ export type MessageItem = {
    ========================================================================= */
 
 // midia sem legenda = bolha com padding minimo (midia colada nos cantos)
-const MEDIA_ONLY_CLASS = "overflow-hidden rounded-xl";
-const TEXTUAL_CLASS = "rounded-xl px-3 py-2";
+const MEDIA_ONLY_CLASS = "overflow-hidden rounded-2xl shadow-sm";
+const TEXTUAL_CLASS = "rounded-2xl px-3.5 py-2 shadow-sm";
 
-export const BUBBLE_OUT = "chat-bubble-out border-[#9fe6c8] bg-[#d9fdd3] text-slate-900";
-export const BUBBLE_IN = "chat-bubble-in border-slate-300 bg-white text-slate-900";
+export const BUBBLE_OUT =
+  "chat-bubble-out rounded-tr-sm border-[#9fe6c8] bg-[#d9fdd3] text-slate-900";
+export const BUBBLE_IN =
+  "chat-bubble-in rounded-tl-sm border-slate-200 bg-white text-slate-900";
 
 // linha de informacao (hora + checks): tons distintos por lado p/ contraste
 export const META_OUT = "text-slate-700";
@@ -151,6 +153,7 @@ export function MessageBubble({
   onOpenImage,
   onDelete,
   onReply,
+  onJumpToQuote,
 }: {
   message: MessageItem;
   mentionNames?: string[];
@@ -160,6 +163,8 @@ export function MessageBubble({
   onDelete?: (message: MessageItem) => void;
   /** preencher o composer em modo resposta */
   onReply?: (message: MessageItem) => void;
+  /** rolar ate a mensagem citada ao clicar na citacao */
+  onJumpToQuote?: (message: MessageItem) => void;
 }) {
   const isOut = message.direction === "OUTGOING";
   const isVisualMedia =
@@ -287,6 +292,7 @@ export function MessageBubble({
           </div>
         ) : null}
         <div
+          id={`msg-${message.id}`}
           className={`border text-sm shadow-sm ${mediaOnly ? MEDIA_ONLY_CLASS : TEXTUAL_CLASS} ${
             isOut ? BUBBLE_OUT : BUBBLE_IN
           }`}
@@ -303,7 +309,14 @@ export function MessageBubble({
           ) : null}
           {/* resposta citando outra mensagem ("responder" do WhatsApp) */}
           {message.quotedSnippet ? (
-            <div className={`chat-quote mb-1 ${QUOTE_BOX} ${mediaOnly ? "mx-0.5 mt-0.5" : ""}`}>
+            <button
+              type="button"
+              onClick={() => onJumpToQuote?.(message)}
+              title="Ir para a mensagem citada"
+              className={`chat-quote mb-1 block w-full cursor-pointer text-left transition hover:brightness-95 ${QUOTE_BOX} ${
+                mediaOnly ? "mx-0.5 mt-0.5" : ""
+              }`}
+            >
               <p className="text-xs font-semibold text-sky-700">
                 {message.quotedSenderName ||
                   (message.quotedSender?.length === 12 || message.quotedSender?.length === 13
@@ -314,7 +327,7 @@ export function MessageBubble({
               <p className="whitespace-pre-wrap break-words text-xs font-medium text-slate-700">
                 {renderTextWithMentions(message.quotedSnippet, mentionNames)}
               </p>
-            </div>
+            </button>
           ) : null}
           {body}
           <p
@@ -688,6 +701,33 @@ export function MessageList({
   }
   if (current.length) blocks.push(current);
 
+  function jumpToQuote(quotedMsg: MessageItem) {
+    const snippet = quotedMsg.quotedSnippet?.trim();
+    if (!snippet) return;
+    const currentIdx = messages.findIndex((m) => m.id === quotedMsg.id);
+    const searchLimit = currentIdx >= 0 ? currentIdx : messages.length;
+    let target: MessageItem | undefined;
+    for (let i = searchLimit - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (m.id === quotedMsg.id) continue;
+      const candidate = (m.content || m.fileName || "Mídia").slice(0, 120).trim();
+      if (
+        candidate === snippet ||
+        (m.content && (m.content.startsWith(snippet) || m.content.includes(snippet)))
+      ) {
+        target = m;
+        break;
+      }
+    }
+    if (!target) return;
+    const el = document.getElementById(`msg-${target.id}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("chat-jump-highlight");
+    void el.offsetWidth;
+    el.classList.add("chat-jump-highlight");
+  }
+
   let lastDay = "";
 
   return (
@@ -699,13 +739,15 @@ export function MessageList({
 
         const bubble =
           b.length > 1 ? (
-            <AlbumBubble
-              items={b}
-              mentionNames={mentionNames}
-              onOpenImage={onOpenImage}
-              onDelete={onDelete}
-              onReply={onReply}
-            />
+            <div id={`msg-${b[0].id}`}>
+              <AlbumBubble
+                items={b}
+                mentionNames={mentionNames}
+                onOpenImage={onOpenImage}
+                onDelete={onDelete}
+                onReply={onReply}
+              />
+            </div>
           ) : (
             <MessageBubble
               message={b[0]}
@@ -714,6 +756,7 @@ export function MessageList({
               onOpenImage={onOpenImage}
               onDelete={onDelete}
               onReply={onReply}
+              onJumpToQuote={jumpToQuote}
             />
           );
 

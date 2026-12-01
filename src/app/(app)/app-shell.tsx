@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { Menu, MessageSquareText, X } from "lucide-react";
 import SidebarNav, { type SidebarNavItem } from "./sidebar-nav";
 import UserMenu from "./user-menu";
 import LogoutButton from "./logout-button";
-import { IconX } from "@/components/icons";
 
 export default function AppShell({
   navItems,
@@ -21,18 +21,26 @@ export default function AppShell({
 
   const sidebarContent = (onNavigate?: () => void) => (
     <>
-      <div className="flex items-center justify-between px-5 py-5">
-        <p className="text-sm font-bold uppercase tracking-wide text-slate-900">
-          Central de Atendimento
-        </p>
+      <div className="flex items-center justify-between px-4 py-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-600 text-white shadow-sm">
+            <MessageSquareText className="h-4 w-4" aria-hidden />
+          </span>
+          <div className="leading-tight">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              Central
+            </p>
+            <p className="text-[11px] font-medium text-slate-500">Atendimento</p>
+          </div>
+        </div>
         {onNavigate ? (
           <button
             type="button"
             onClick={onNavigate}
             aria-label="Fechar menu"
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-100 md:hidden"
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 md:hidden"
           >
-            <IconX className="h-5 w-5" />
+            <X className="h-5 w-5" />
           </button>
         ) : null}
       </div>
@@ -56,20 +64,7 @@ export default function AppShell({
           aria-label="Abrir menu"
           className="rounded-md p-1.5 text-slate-700 hover:bg-slate-100"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="h-5 w-5"
-            aria-hidden
-          >
-            <line x1="3" y1="6" x2="21" y2="6" />
-            <line x1="3" y1="12" x2="21" y2="12" />
-            <line x1="3" y1="18" x2="21" y2="18" />
-          </svg>
+          <Menu className="h-5 w-5" aria-hidden />
         </button>
         <p className="text-sm font-bold uppercase tracking-wide text-slate-900">
           Central de Atendimento
@@ -81,11 +76,11 @@ export default function AppShell({
       {menuOpen && (
         <div className="fixed inset-0 z-40 flex md:hidden">
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px] animate-in fade-in-0"
             onClick={() => setMenuOpen(false)}
             aria-hidden
           />
-          <aside className="relative z-50 flex w-64 max-w-[80vw] flex-col border-r border-slate-200 bg-white text-slate-700 shadow-xl">
+          <aside className="relative z-50 flex w-64 max-w-[80vw] flex-col border-r border-slate-200 bg-white text-slate-700 shadow-xl animate-in slide-in-from-left-4 duration-200">
             {sidebarContent(() => setMenuOpen(false))}
           </aside>
         </div>

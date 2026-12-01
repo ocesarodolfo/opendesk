@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
 import Modal from "@/components/modal";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type SectorItem = {
   id: string;
@@ -58,16 +62,15 @@ export default function SetoresClient() {
   return (
     <div>
       <div className="mb-4 flex justify-end">
-        <button
-          type="button"
+        <Button
           onClick={() => {
             setError(null);
             setCreateOpen(true);
           }}
-          className="rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
         >
+          <Plus className="h-4 w-4" aria-hidden />
           Novo setor
-        </button>
+        </Button>
       </div>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Novo setor">
@@ -92,75 +95,65 @@ export default function SetoresClient() {
           </div>
           {error && <p className="rounded bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setCreateOpen(false)}
-              className="rounded-md border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-            >
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>
               Cancelar
-            </button>
-            <button
-              type="submit"
-              className="rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700"
-            >
-              Cadastrar
-            </button>
+            </Button>
+            <Button type="submit">Cadastrar</Button>
           </div>
         </form>
       </Modal>
-      {!createOpen && error && <p className="mb-4 rounded bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      {!createOpen && error && (
+        <p className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+          {error}
+        </p>
+      )}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-full divide-y divide-slate-200 text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-2">Setor</th>
-              <th className="px-4 py-2">Números</th>
-              <th className="px-4 py-2">Atendimentos</th>
-              <th className="px-4 py-2">Usuários</th>
-              <th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2">Ações</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {items.length === 0 && (
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="min-w-full divide-y divide-slate-200 text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
-                  Nenhum setor cadastrado.
-                </td>
+                <th className="px-4 py-3 font-semibold">Setor</th>
+                <th className="px-4 py-3 font-semibold">Números</th>
+                <th className="px-4 py-3 font-semibold">Atendimentos</th>
+                <th className="px-4 py-3 font-semibold">Usuários</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Ações</th>
               </tr>
-            )}
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td className="px-4 py-3">
-                  <p className="font-medium">{item.name}</p>
-                  {item.description && <p className="text-xs text-slate-500">{item.description}</p>}
-                </td>
-                <td className="px-4 py-3">{item._count?.numbers ?? 0}</td>
-                <td className="px-4 py-3">{item._count?.conversations ?? 0}</td>
-                <td className="px-4 py-3">{item._count?.memberships ?? 0}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      item.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"
-                    }`}
-                  >
-                    {item.active ? "Ativo" : "Inativo"}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <button
-                    onClick={() => void toggle(item)}
-                    className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                  >
-                    {item.active ? "Inativar" : "Ativar"}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {items.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+                    Nenhum setor cadastrado.
+                  </td>
+                </tr>
+              )}
+              {items.map((item) => (
+                <tr key={item.id} className="transition-colors hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-slate-900">{item.name}</p>
+                    {item.description && <p className="text-xs text-slate-500">{item.description}</p>}
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">{item._count?.numbers ?? 0}</td>
+                  <td className="px-4 py-3 text-slate-600">{item._count?.conversations ?? 0}</td>
+                  <td className="px-4 py-3 text-slate-600">{item._count?.memberships ?? 0}</td>
+                  <td className="px-4 py-3">
+                    <Badge variant={item.active ? "whatsapp" : "default"}>
+                      {item.active ? "Ativo" : "Inativo"}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Button variant="outline" size="sm" onClick={() => void toggle(item)}>
+                      {item.active ? "Inativar" : "Ativar"}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
     </div>
   );
 }

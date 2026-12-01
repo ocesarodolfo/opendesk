@@ -1,6 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  CheckCircle2,
+  MessageSquareText,
+  PanelRight,
+  Play,
+  RotateCcw,
+  Search,
+  Send,
+  Users,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { MessageBubble, MessageList } from "./components/MessageBubble";
 import {
   GroupMembersModal,
@@ -12,8 +25,6 @@ import { ToastHost, showToast } from "@/components/toast";
 import Modal from "@/components/modal";
 import { getMute, getSound, playSound, SOUND_EVENT, type SoundName } from "@/components/notif-sound";
 import {
-  IconCheckboxOn,
-  IconCheckboxOff,
   IconUsers,
   IconPencil,
   IconPaperclip,
@@ -92,6 +103,45 @@ function formatShortTime(iso: string): string {
   return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
 }
 
+const AVATAR_TONES = [
+  "bg-sky-600 text-white",
+  "bg-emerald-600 text-white",
+  "bg-indigo-600 text-white",
+  "bg-teal-600 text-white",
+  "bg-amber-600 text-white",
+  "bg-rose-600 text-white",
+];
+
+function ContactAvatar({
+  name,
+  isGroup,
+  size = "md",
+}: {
+  name: string;
+  isGroup?: boolean;
+  size?: "sm" | "md";
+}) {
+  const clean = (name || "?").trim();
+  let hash = 0;
+  for (let i = 0; i < clean.length; i += 1) hash = (hash * 31 + clean.charCodeAt(i)) | 0;
+  const tone = AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
+  const parts = clean.split(/\s+/).filter(Boolean);
+  const initials =
+    parts.length >= 2
+      ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+      : clean.slice(0, 2).toUpperCase();
+  const dim = size === "sm" ? "h-9 w-9 text-xs" : "h-10 w-10 text-xs";
+
+  return (
+    <span
+      className={`flex shrink-0 items-center justify-center rounded-full font-semibold shadow-sm ${dim} ${tone}`}
+      aria-hidden
+    >
+      {isGroup ? <Users className="h-4 w-4" /> : initials}
+    </span>
+  );
+}
+
 // classes estaticas por cor de etiqueta (nao posso montar dinamicamente p/ Tailwind)
 const TAG_CHIP: Record<string, string> = {
   slate: "bg-slate-100 text-slate-600",
@@ -112,7 +162,7 @@ const TAG_DOT: Record<string, string> = {
 };
 
 export default function InboxClient() {
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("PENDING");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("ALL");
   const [tagFilter, setTagFilter] = useState("");
   const [query, setQuery] = useState("");
@@ -138,9 +188,6 @@ export default function InboxClient() {
   const [nameDraft, setNameDraft] = useState("");
   const [muted, setMuted] = useState(false);
   const [soundName, setSoundName] = useState("classico");
-  const [bulkMode, setBulkMode] = useState(false);
-  const [bulkSelected, setBulkSelected] = useState<Set<string>>(new Set());
-  const [bulkApplying, setBulkApplying] = useState(false);
   const [quickReplies, setQuickReplies] = useState<Reply[]>([]);
   const [repliesOpen, setRepliesOpen] = useState(false);
   const [replyIndex, setReplyIndex] = useState(0);
@@ -725,43 +772,6 @@ export default function InboxClient() {
     }
   }
 
-  // atribuicao em lote (poder de ADMIN ou SUPERVISOR de setor)
-  const canBulk =
-    me?.role === "ADMIN" || (me?.supervisorSectorIds?.length ?? 0) > 0;
-
-  function toggleBulk(id: string) {
-    setBulkSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  async function applyBulk(assignedUserId: string | null) {
-    if (bulkSelected.size === 0) return;
-    if (assignedUserId && usersList.some((u) => u.id === assignedUserId) === false) {
-      return;
-    }
-    setBulkApplying(true);
-    try {
-      const res = await fetch("/api/conversations/bulk", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationIds: [...bulkSelected], assignedUserId }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        showToast(data?.error ?? "Nao foi possivel atribuir em lote.", "erro");
-        return;
-      }
-      setBulkSelected(new Set());
-      await loadList();
-    } finally {
-      setBulkApplying(false);
-    }
-  }
-
   // renomear contato (null = volta a usar o pushName do WhatsApp)
   async function saveContactName(name: string | null) {
     if (!selected) return;
@@ -1089,22 +1099,24 @@ export default function InboxClient() {
       <div
         className={`${
           selected || openingId ? "hidden lg:flex" : "flex"
-        } min-h-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white`}
+        } min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm`}
       >
         <div className="border-b border-slate-100 p-3">
-          <div className="grid grid-cols-4 gap-1 rounded-md bg-slate-100 p-1 text-xs font-medium">
+          <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1 text-xs font-medium">
             {([["ALL", "Todos"], ["PENDING", "Pendente"], ["OPEN", "Aberto"], ["CLOSED", "Encerrado"]] as const).map(
               ([s, label]) => (
                 <button
                   key={s}
                   onClick={() => setStatusFilter(s as StatusFilter)}
-                  className={`rounded px-1.5 py-1 ${
-                    statusFilter === s ? "bg-white shadow text-slate-900" : "text-slate-500"
+                  className={`rounded-md px-1.5 py-1.5 transition-all ${
+                    statusFilter === s
+                      ? "bg-white font-semibold text-slate-900 shadow-sm"
+                      : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   {label}
                   {statusFilter === s ? (
-                    <span className="ml-1 text-[10px] text-slate-400">
+                    <span className="ml-1 text-[10px] text-slate-500">
                       ({visibleConversations.length})
                     </span>
                   ) : null}
@@ -1112,13 +1124,19 @@ export default function InboxClient() {
               )
             )}
           </div>
-          <input
-            ref={searchInputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar contato ou telefone (Ctrl+K)..."
-            className="mt-2 w-full rounded-md border border-slate-200 px-3 py-1.5 text-sm focus:border-sky-500 focus:outline-none"
-          />
+          <div className="relative mt-2.5">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+              aria-hidden
+            />
+            <input
+              ref={searchInputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar contato ou telefone (Ctrl+K)..."
+              className="w-full rounded-lg border border-slate-200 py-1.5 pl-8 pr-3 text-sm transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+            />
+          </div>
           <div className="mt-2 flex flex-wrap items-center gap-1">
             {(
               [
@@ -1156,50 +1174,7 @@ export default function InboxClient() {
                 ))}
               </select>
             )}
-            {canBulk && (
-              <button
-                onClick={() => {
-                  setBulkMode((b) => !b);
-                  setBulkSelected(new Set());
-                }}
-                title="Atribuição em lote (supervisor)"
-                className={`rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${
-                  bulkMode
-                    ? "border-violet-500 bg-violet-100 text-violet-700"
-                    : "border-slate-200 text-slate-500 hover:bg-slate-50"
-                }`}
-              >
-                <IconCheckboxOn className="inline h-3.5 w-3.5 align-[-2px] text-violet-600" /> Lote
-              </button>
-            )}
           </div>
-          {bulkMode && (
-            <div className="mt-2 rounded-md border border-violet-200 bg-violet-50 p-2">
-              <p className="text-xs font-semibold text-violet-700">
-                {bulkSelected.size} conversa(s) selecionada(s) — clique para marcar
-              </p>
-              <div className="mt-1.5 flex items-center gap-1">
-                <select
-                  value=""
-                  disabled={bulkApplying || bulkSelected.size === 0}
-                  onChange={(e) => {
-                    const uid = e.target.value;
-                    e.target.value = "";
-                    if (uid) void applyBulk(uid);
-                  }}
-                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 focus:border-violet-500 focus:outline-none disabled:bg-slate-100"
-                >
-                  <option value="">Atribuir a atendente...</option>
-                  <option value="__none__">Remover atendente</option>
-                  {usersList.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
         </div>
         <div className="flex-1 overflow-y-auto chat-scroll">
           {listLoading && conversations.length === 0 && !firstLoadedRef.current
@@ -1217,74 +1192,76 @@ export default function InboxClient() {
               ))
             : null}
           {!listLoading && visibleConversations.length === 0 && (
-            <p className="p-6 text-center text-sm text-slate-400">Nenhuma conversa nessa lista.</p>
+            <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
+              <MessageSquareText className="h-8 w-8 text-slate-400" aria-hidden />
+              <p className="text-sm text-slate-500">Nenhuma conversa nessa lista.</p>
+            </div>
           )}
           {visibleConversations.map((item) => (
             <button
               key={item.id}
-              onClick={() =>
-                bulkMode ? toggleBulk(item.id) : void openConversation(item)
-              }
-              className={`block w-full border-b border-slate-100 px-4 py-3 text-left transition-colors ${
+              onClick={() => void openConversation(item)}
+              className={`flex w-full items-start gap-3 border-b border-slate-100 px-3.5 py-3 text-left transition-colors ${
                 selected?.conversation.id === item.id
-                  ? "bg-sky-50 hover:bg-sky-100/70" // aberta: realce azul permanente, hover aprofunda
+                  ? "border-l-4 border-l-sky-600 bg-sky-50 hover:bg-sky-100/70"
                   : item.status === "CLOSED"
-                    ? "hover:bg-slate-50 opacity-70" // encerrada: esmaecida no repouso
+                    ? "opacity-75 hover:bg-slate-50"
                     : "hover:bg-slate-50"
-              } ${bulkMode && bulkSelected.has(item.id) ? "bg-violet-50" : ""}`}
+              }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`truncate text-sm text-slate-900 ${
-                    (item.unreadCount ?? 0) > 0 ? "font-bold" : "font-medium"
-                  }`}
-                >
-                  {bulkMode ? (
-                    bulkSelected.has(item.id) ? (
-                      <IconCheckboxOn className="mr-1 inline h-4 w-4 align-[-3px]" />
-                    ) : (
-                      <IconCheckboxOff className="mr-1 inline h-4 w-4 align-[-3px] text-slate-400" />
-                    )
-                  ) : null}
-                  {item.contactIsGroup ? (
-                    <IconUsers className="mr-1 inline h-4 w-4 align-[-3px]" />
-                  ) : null}
-                  {item.contactName || item.contactPhone}
-                </span>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                    STATUS_META[item.status].chip
-                  }`}
-                >
-                  {STATUS_META[item.status].label}
-                </span>
-              </div>
-              <p className="mt-0.5 truncate text-xs text-slate-500">
-                {item.numberLabel} · {item.contactIsGroup ? "grupo" : formatPhone(item.contactPhone)}
-              </p>
-              <p
-                className={`mt-1 truncate text-xs ${
-                  (item.unreadCount ?? 0) > 0 ? "font-semibold text-slate-800" : "text-slate-600"
-                }`}
-              >
-                {item.status !== "CLOSED" ? (item.lastMessage || "(sem texto)") : ""}
-              </p>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <p
-                  className="truncate text-xs text-slate-400"
-                  title={new Date(item.lastMessageAt).toLocaleString("pt-BR")}
-                >
-                  {formatShortTime(item.lastMessageAt)}
-                </p>
-                {/* nao lidas: bolinha/chip verde como no WhatsApp */}
-                {(item.unreadCount ?? 0) > 0 ? (
+              <ContactAvatar
+                name={item.contactName || item.contactPhone}
+                isGroup={item.contactIsGroup}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
                   <span
-                    className="inline-flex min-w-[18px] shrink-0 items-center justify-center rounded-full bg-emerald-500 px-1.5 text-[10px] font-bold leading-4 text-white"
-                    title={`${item.unreadCount} mensagem(ns) nao lida(s)`}
+                    className={`truncate text-sm text-slate-900 ${
+                      (item.unreadCount ?? 0) > 0 ? "font-bold" : "font-semibold"
+                    }`}
                   >
-                    {(item.unreadCount ?? 0) > 99 ? "99+" : item.unreadCount}
+                    {item.contactName || item.contactPhone}
                   </span>
-                ) : null}
+                  <span
+                    className={`shrink-0 text-[11px] ${
+                      (item.unreadCount ?? 0) > 0
+                        ? "font-semibold text-emerald-600"
+                        : "text-slate-500"
+                    }`}
+                    title={new Date(item.lastMessageAt).toLocaleString("pt-BR")}
+                  >
+                    {formatShortTime(item.lastMessageAt)}
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                  {item.numberLabel} · {item.contactIsGroup ? "Grupo" : formatPhone(item.contactPhone)}
+                </p>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <p
+                    className={`min-w-0 truncate text-xs ${
+                      (item.unreadCount ?? 0) > 0 ? "font-semibold text-slate-800" : "text-slate-600"
+                    }`}
+                  >
+                    {item.status !== "CLOSED" ? item.lastMessage || "(sem texto)" : "Conversa encerrada"}
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        STATUS_META[item.status].chip
+                      }`}
+                    >
+                      {STATUS_META[item.status].label}
+                    </span>
+                    {(item.unreadCount ?? 0) > 0 ? (
+                      <span
+                        className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-emerald-500 px-1.5 text-[10px] font-bold leading-4 text-white"
+                        title={`${item.unreadCount} mensagem(ns) não lida(s)`}
+                      >
+                        {(item.unreadCount ?? 0) > 99 ? "99+" : item.unreadCount}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
               </div>
             </button>
           ))}
@@ -1315,7 +1292,7 @@ export default function InboxClient() {
         }}
         className={`${
           !selected && !openingId ? "hidden lg:flex" : "flex"
-        } relative min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white`}
+        } relative min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm`}
       >
         {dragActive && canSend ? (
           <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border-2 border-dashed border-sky-500 bg-sky-50/90 backdrop-blur-[1px]">
@@ -1342,15 +1319,23 @@ export default function InboxClient() {
               </div>
             </div>
           ) : (
-            <div className="flex flex-1 items-center justify-center text-slate-400">
-              Selecione uma conversa à esquerda
+            <div className="chat-wallpaper flex flex-1 flex-col items-center justify-center p-6 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sky-600 shadow-sm">
+                <MessageSquareText className="h-7 w-7" aria-hidden />
+              </div>
+              <p className="mt-4 text-sm font-semibold text-slate-800">
+                Nenhuma conversa aberta
+              </p>
+              <p className="mt-1 max-w-xs text-xs text-slate-500">
+                Selecione um atendimento na lista à esquerda ou use Ctrl+K para buscar um contato.
+              </p>
             </div>
           )
         ) : (
           <>
             {/* cabecalho: limpo e focado na acao imediata */}
-            <div className="flex shrink-0 min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-3">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex shrink-0 min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2.5 sm:flex-nowrap sm:gap-3 sm:px-4">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -1358,16 +1343,20 @@ export default function InboxClient() {
                     setDetailsOpen(false);
                   }}
                   title="Voltar para a lista"
-                  className="shrink-0 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 lg:hidden"
+                  className="shrink-0 rounded-lg border border-slate-200 p-1.5 text-slate-600 transition-colors hover:bg-slate-50 lg:hidden"
                 >
-                  ←
+                  <ArrowLeft className="h-4 w-4" aria-hidden />
                 </button>
+                <ContactAvatar
+                  name={c?.contactName || c?.contactPhone || "?"}
+                  isGroup={c?.contactIsGroup}
+                  size="sm"
+                />
                 <div className="min-w-0">
                   <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-slate-900">
-                    {c?.contactIsGroup ? <IconUsers className="h-4 w-4 shrink-0" /> : null}
                     <span className="truncate">{c?.contactName || c?.contactPhone}</span>
                     {c?.contactIsGroup ? (
-                      <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-700">
+                      <span className="shrink-0 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
                         Grupo
                       </span>
                     ) : null}
@@ -1388,7 +1377,7 @@ export default function InboxClient() {
                   value={c?.assignedUserId ?? ""}
                   onChange={(e) => void assignTo(e.target.value || null)}
                   disabled={c?.status === "CLOSED"}
-                  className="hidden rounded-md border border-slate-200 px-2 py-1.5 text-xs text-slate-600 focus:border-sky-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 sm:block"
+                  className="hidden rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 transition-colors focus:border-sky-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400 sm:block"
                   title="Transferir para atendente"
                 >
                   <option value="">Sem atendente</option>
@@ -1399,65 +1388,57 @@ export default function InboxClient() {
                   ))}
                 </select>
                 {c?.status === "PENDING" && (
-                  <button
-                    onClick={() => void act("take")}
-                    className="rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 sm:px-3"
-                  >
+                  <Button variant="whatsapp" size="sm" onClick={() => void act("take")}>
+                    <Play className="h-3.5 w-3.5" aria-hidden />
                     <span className="sm:hidden">Iniciar</span>
-                    <span className="hidden sm:inline">Iniciar atendimento</span>
-                  </button>
+                    <span className="hidden sm:inline">Iniciar</span>
+                  </Button>
                 )}
                 {c?.status === "OPEN" && (
-                  <button
-                    onClick={() => void act("close")}
-                    className="rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 sm:px-3"
-                  >
+                  <Button variant="outline" size="sm" onClick={() => void act("close")}>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
                     <span className="sm:hidden">Encerrar</span>
-                    <span className="hidden sm:inline">Encerrar conversa</span>
-                  </button>
+                    <span className="hidden sm:inline">Encerrar</span>
+                  </Button>
                 )}
                 {c?.status === "CLOSED" && (
-                  <button
-                    onClick={() => void act("reopen")}
-                    className="rounded-md bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 sm:px-3"
-                  >
+                  <Button size="sm" onClick={() => void act("reopen")}>
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden />
                     <span className="sm:hidden">Reabrir</span>
-                    <span className="hidden sm:inline">Reabrir conversa</span>
-                  </button>
+                    <span className="hidden sm:inline">Reabrir</span>
+                  </Button>
                 )}
                 {c?.contactIsGroup && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="sm"
                     onClick={() => setMembersOpen(true)}
                     title="Ver membros do grupo"
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 sm:px-2.5"
                   >
-                    <IconUsers className="h-3.5 w-3.5 shrink-0" />
+                    <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
                     <span className="hidden sm:inline">Membros</span>
                     {groupInfo ? (
                       <span className="rounded-full bg-slate-200 px-1.5 text-[10px] text-slate-700">
                         {groupInfo.size}
                       </span>
                     ) : null}
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
+                <Button
+                  variant={detailsOpen ? "secondary" : "outline"}
+                  size="sm"
                   onClick={() => setDetailsOpen((o) => !o)}
                   title="Detalhes, setor e etiquetas"
-                  className={`rounded-md border px-2 py-1.5 text-xs font-semibold sm:px-2.5 ${
-                    detailsOpen
-                      ? "border-sky-400 bg-sky-50 text-sky-700"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
+                  className={detailsOpen ? "border border-sky-300 bg-sky-50 text-sky-700" : ""}
                 >
-                  Detalhes
+                  <PanelRight className="h-3.5 w-3.5" aria-hidden />
+                  <span className="hidden sm:inline">Detalhes</span>
                   {(c?.contactTags?.length ?? 0) > 0 ? (
-                    <span className="ml-1 rounded-full bg-slate-200 px-1.5 text-[10px] text-slate-700">
+                    <span className="rounded-full bg-slate-200 px-1.5 text-[10px] text-slate-700">
                       {c?.contactTags?.length}
                     </span>
                   ) : null}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -1479,7 +1460,7 @@ export default function InboxClient() {
                 <div
                   ref={scrollRef}
                   onScroll={handleScroll}
-                  className="min-w-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto bg-slate-50 p-5 chat-scroll"
+                  className="chat-wallpaper chat-scroll min-w-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto p-4 sm:p-5"
                 >
                   <MessageList
                     messages={selected.messages}
@@ -1496,9 +1477,10 @@ export default function InboxClient() {
                     type="button"
                     onClick={() => scrollToBottom(true)}
                     title="Ir para o fim da conversa"
-                    className="absolute bottom-3 right-4 z-10 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-md hover:bg-slate-50"
+                    className="absolute bottom-3 right-4 z-10 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-md backdrop-blur transition-colors hover:bg-slate-50"
                   >
-                    ↓ Ir para o fim
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+                    Ir para o fim
                   </button>
                 )}
               </div>
@@ -1853,7 +1835,7 @@ export default function InboxClient() {
                 </div>
               ) : null}
 
-              <form onSubmit={send} className="flex items-end gap-2 p-3">
+              <form onSubmit={send} className="flex items-end gap-2 p-2.5 sm:p-3">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1865,142 +1847,147 @@ export default function InboxClient() {
                     e.target.value = "";
                   }}
                 />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={!canSend || uploading}
-                  title="Anexar imagem, documento, áudio ou vídeo (até 25 MB)"
-                  className="h-9 shrink-0 rounded-md border border-slate-300 px-3 text-base text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <IconPaperclip className="inline h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReplyIndex(0);
-                    setRepliesOpen((o) => !o);
-                  }}
-                  disabled={!canSend}
-                  title="Respostas rápidas (ou digite /)"
-                  className={`h-9 shrink-0 rounded-md border px-3 text-base disabled:opacity-50 ${
-                    showReplies
-                      ? "border-sky-400 bg-sky-50 text-sky-700"
-                      : "border-slate-300 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  <IconBolt className="inline h-4 w-4" />
-                </button>
-                <textarea
-                  ref={composerRef}
-                  rows={1}
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    setCursorPos(e.target.selectionStart ?? e.target.value.length);
-                    setMentionIndex(0);
-                    setMentionDismissedKey(null);
-                    setReplyIndex(0);
-                  }}
-                  onClick={(e) => {
-                    setCursorPos(e.currentTarget.selectionStart ?? draft.length);
-                  }}
-                  onSelect={(e) => {
-                    setCursorPos(e.currentTarget.selectionStart ?? draft.length);
-                  }}
-                  onPaste={handlePaste}
-                  onKeyDown={(e) => {
-                    if (showMentions && filteredMentionMembers.length > 0) {
-                      if (e.key === "ArrowDown") {
+                <div className="flex flex-1 items-end gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-2 py-1.5 transition-colors focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/20">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={!canSend || uploading}
+                    title="Anexar imagem, documento, áudio ou vídeo (até 25 MB)"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900 disabled:opacity-50"
+                  >
+                    <IconPaperclip className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReplyIndex(0);
+                      setRepliesOpen((o) => !o);
+                    }}
+                    disabled={!canSend}
+                    title="Respostas rápidas (ou digite /)"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-50 ${
+                      showReplies
+                        ? "bg-sky-100 text-sky-700"
+                        : "text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    <IconBolt className="h-4 w-4" />
+                  </button>
+                  <textarea
+                    ref={composerRef}
+                    rows={1}
+                    value={draft}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      setCursorPos(e.target.selectionStart ?? e.target.value.length);
+                      setMentionIndex(0);
+                      setMentionDismissedKey(null);
+                      setReplyIndex(0);
+                    }}
+                    onClick={(e) => {
+                      setCursorPos(e.currentTarget.selectionStart ?? draft.length);
+                    }}
+                    onSelect={(e) => {
+                      setCursorPos(e.currentTarget.selectionStart ?? draft.length);
+                    }}
+                    onPaste={handlePaste}
+                    onKeyDown={(e) => {
+                      if (showMentions && filteredMentionMembers.length > 0) {
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setMentionIndex((i) => (i + 1) % filteredMentionMembers.length);
+                          return;
+                        }
+                        if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setMentionIndex(
+                            (i) => (i - 1 + filteredMentionMembers.length) % filteredMentionMembers.length
+                          );
+                          return;
+                        }
+                        if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                          e.preventDefault();
+                          const chosen =
+                            filteredMentionMembers[
+                              Math.min(mentionIndex, filteredMentionMembers.length - 1)
+                            ];
+                          if (chosen) insertMention(chosen, "composer");
+                          return;
+                        }
+                      }
+                      if (showMentions && e.key === "Escape") {
                         e.preventDefault();
-                        setMentionIndex((i) => (i + 1) % filteredMentionMembers.length);
+                        if (mentionTrigger) setMentionDismissedKey(mentionTrigger.key);
                         return;
                       }
-                      if (e.key === "ArrowUp") {
-                        e.preventDefault();
-                        setMentionIndex(
-                          (i) => (i - 1 + filteredMentionMembers.length) % filteredMentionMembers.length
-                        );
-                        return;
+                      if (showReplies && filteredQuickReplies.length > 0) {
+                        if (e.key === "ArrowDown") {
+                          e.preventDefault();
+                          setReplyIndex((i) => (i + 1) % filteredQuickReplies.length);
+                          return;
+                        }
+                        if (e.key === "ArrowUp") {
+                          e.preventDefault();
+                          setReplyIndex((i) =>
+                            (i - 1 + filteredQuickReplies.length) % filteredQuickReplies.length
+                          );
+                          return;
+                        }
+                        if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                          e.preventDefault();
+                          const chosen =
+                            filteredQuickReplies[
+                              Math.min(replyIndex, filteredQuickReplies.length - 1)
+                            ];
+                          if (chosen) applyQuickReply(chosen);
+                          return;
+                        }
                       }
-                      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
-                        e.preventDefault();
-                        const chosen =
-                          filteredMentionMembers[
-                            Math.min(mentionIndex, filteredMentionMembers.length - 1)
-                          ];
-                        if (chosen) insertMention(chosen, "composer");
-                        return;
+                      if (e.key === "Escape") {
+                        if (repliesOpen) {
+                          e.preventDefault();
+                          setRepliesOpen(false);
+                          return;
+                        }
+                        if (replyTo) {
+                          e.preventDefault();
+                          setReplyTo(null);
+                          return;
+                        }
                       }
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        void send();
+                      }
+                    }}
+                    placeholder={
+                      !canSend
+                        ? "Conversa encerrada"
+                        : pendingFiles.length > 0
+                          ? "Adicione uma legenda (opcional) e pressione Enter..."
+                          : c?.contactIsGroup
+                            ? "Escreva a mensagem (@ para mencionar, / para rápidas)..."
+                            : "Escreva a mensagem (Shift+Enter quebra linha, / para rápidas)..."
                     }
-                    if (showMentions && e.key === "Escape") {
-                      e.preventDefault();
-                      if (mentionTrigger) setMentionDismissedKey(mentionTrigger.key);
-                      return;
-                    }
-                    if (showReplies && filteredQuickReplies.length > 0) {
-                      if (e.key === "ArrowDown") {
-                        e.preventDefault();
-                        setReplyIndex((i) => (i + 1) % filteredQuickReplies.length);
-                        return;
-                      }
-                      if (e.key === "ArrowUp") {
-                        e.preventDefault();
-                        setReplyIndex((i) =>
-                          (i - 1 + filteredQuickReplies.length) % filteredQuickReplies.length
-                        );
-                        return;
-                      }
-                      if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
-                        e.preventDefault();
-                        const chosen =
-                          filteredQuickReplies[
-                            Math.min(replyIndex, filteredQuickReplies.length - 1)
-                          ];
-                        if (chosen) applyQuickReply(chosen);
-                        return;
-                      }
-                    }
-                    if (e.key === "Escape") {
-                      if (repliesOpen) {
-                        e.preventDefault();
-                        setRepliesOpen(false);
-                        return;
-                      }
-                      if (replyTo) {
-                        e.preventDefault();
-                        setReplyTo(null);
-                        return;
-                      }
-                    }
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      void send();
-                    }
-                  }}
-                  placeholder={
-                    !canSend
-                      ? "Conversa encerrada"
-                      : pendingFiles.length > 0
-                        ? "Adicione uma legenda (opcional) e pressione Enter..."
-                        : c?.contactIsGroup
-                          ? "Escreva a mensagem (@ para mencionar, / para rápidas)..."
-                          : "Escreva a mensagem (Shift+Enter quebra linha, / para rápidas)..."
-                  }
-                  disabled={!canSend || uploading}
-                  className="max-h-[140px] min-h-[36px] flex-1 resize-none overflow-y-auto rounded-md border border-slate-300 px-3 py-2 text-sm leading-snug focus:border-sky-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                />
-                <button
+                    disabled={!canSend || uploading}
+                    className="max-h-[140px] min-h-[32px] flex-1 resize-none overflow-y-auto border-0 bg-transparent px-1.5 py-1.5 text-sm leading-snug focus:outline-none disabled:opacity-50"
+                  />
+                </div>
+                <Button
                   type="submit"
+                  variant="whatsapp"
                   disabled={
                     !canSend ||
                     uploading ||
                     sending ||
                     (!draft.trim() && pendingFiles.length === 0)
                   }
-                  className="h-9 shrink-0 rounded-md bg-sky-600 px-4 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+                  className="h-11 rounded-2xl px-4 shadow-sm"
+                  title="Enviar mensagem (Enter)"
                 >
-                  {uploading ? "Enviando..." : "Enviar"}
-                </button>
+                  <Send className="h-4 w-4" aria-hidden />
+                  <span className="hidden sm:inline">{uploading ? "Enviando..." : "Enviar"}</span>
+                </Button>
               </form>
             </div>
           </>

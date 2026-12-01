@@ -1,71 +1,55 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import {
-  IconComment,
-  IconCheckCircle,
-  IconWarnTriangle,
-} from "@/components/icons";
+import { useEffect, useState } from "react";
+import { Toaster, toast } from "sonner";
 
 /* =========================================================================
-   ALERTAS FLUTUANTES (toasts) — substituem o alert() nativo.
+   ALERTAS FLUTUANTES (toasts via Sonner) — substituem o alert() nativo.
    Uso: showToast("mensagem", "info" | "sucesso" | "erro") + <ToastHost />
-   Nao precisa de Context: o evento flutua pela janela inteira.
-   Cores controladas por classes usadas no globals.css (dark incluido).
    ========================================================================= */
 
-type Toast = { id: number; text: string; kind: "info" | "sucesso" | "erro" };
-
-const ICU: Record<
-  Toast["kind"],
-  { Icon: (p: { className?: string }) => ReactNode; box: string }
-> = {
-  info: { Icon: IconComment, box: "info" },
-  sucesso: { Icon: IconCheckCircle, box: "sucesso" },
-  erro: { Icon: IconWarnTriangle, box: "erro" },
-};
+type ToastKind = "info" | "sucesso" | "erro";
 
 /** Dispara um toast em qualquer lugar da janela (cliente). */
-export function showToast(text: string, kind: Toast["kind"] = "info") {
-  window.dispatchEvent(new CustomEvent("app:toast", { detail: { text, kind } }));
+export function showToast(text: string, kind: ToastKind = "info") {
+  if (kind === "sucesso") {
+    toast.success(text);
+    return;
+  }
+  if (kind === "erro") {
+    toast.error(text);
+    return;
+  }
+  toast.info(text);
 }
 
-/** Pino no layout (uma vez por pagina) — escuta os eventos e renderiza a pilha. */
+/** Pino no layout (uma vez por página) — sincroniza o tema com html.dark. */
 export function ToastHost() {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
 
   useEffect(() => {
-    let seq = 0;
-    const onToast = (e: Event) => {
-      const { text, kind } = (e as CustomEvent).detail as { text: string; kind: Toast["kind"] };
-      seq += 1;
-      const id = seq;
-      setToasts((prev) => [...prev.slice(-4), { id, text, kind }]);
-      // purge automatico
-      setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 4500);
+    const sync = () => {
+      setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
     };
-    window.addEventListener("app:toast", onToast);
-    return () => window.removeEventListener("app:toast", onToast);
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
   }, []);
 
   return (
-    <div className="toast-host pointer-events-none fixed bottom-6 right-6 z-[60] flex w-80 flex-col gap-2">
-      {toasts.map((t) => {
-        const I = ICU[t.kind].Icon;
-        return (
-          <div
-            key={t.id}
-            className={`toast-${ICU[t.kind].box} pointer-events-auto flex items-start gap-2 rounded-lg border px-3 py-2 text-sm shadow-lg transition-opacity ${
-              ICU[t.kind].box
-            }`}
-          >
-            <span className="shrink-0">
-              <I className="h-4 w-4" />
-            </span>
-            <span className="break-words">{t.text}</span>
-          </div>
-        );
-      })}
-    </div>
+    <Toaster
+      theme={theme}
+      position="bottom-right"
+      richColors
+      closeButton
+      duration={4500}
+      toastOptions={{
+        className: "font-sans text-sm shadow-lg",
+      }}
+    />
   );
 }

@@ -10,6 +10,28 @@
   @apply rounded bg-slate-300;
 }
 
+/* fundo sutil da area de mensagens (claro e escuro estilo WhatsApp) */
+.chat-wallpaper {
+  background-color: #f4f7fa;
+  background-image: radial-gradient(rgb(148 163 184 / 0.22) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+html.dark .chat-wallpaper {
+  background-color: #0b141a;
+  background-image: radial-gradient(rgb(134 150 160 / 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+@keyframes chat-jump-flash {
+  0%   { box-shadow: 0 0 0 3px rgb(2 132 199 / 0.55); transform: scale(1.01); }
+  70%  { box-shadow: 0 0 0 4px rgb(2 132 199 / 0.25); transform: scale(1); }
+  100% { box-shadow: 0 0 0 0 rgb(2 132 199 / 0); transform: scale(1); }
+}
+.chat-jump-highlight {
+  animation: chat-jump-flash 1.4s ease-out;
+  border-radius: 1rem;
+}
+
 /* ---------------------------------------------------------------------
    VISUALIZADOR DE IMAGEM (lightbox do inbox: zoom + arraste)
    --------------------------------------------------------------------- */
@@ -218,6 +240,9 @@ html.dark select {
   background-color: #162027;
   color: #e9edef;
   border-color: #374854;
+}
+html.dark textarea.bg-transparent {
+  background-color: transparent;
 }
 html.dark input::placeholder,
 html.dark textarea::placeholder {
