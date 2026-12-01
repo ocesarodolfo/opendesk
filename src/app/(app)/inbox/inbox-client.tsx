@@ -14,7 +14,11 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { MessageBubble, MessageList } from "./components/MessageBubble";
+import {
+  MessageBubble,
+  MessageList,
+  type AuditEventItem,
+} from "./components/MessageBubble";
 import {
   GroupMembersModal,
   type GroupInfo,
@@ -70,6 +74,7 @@ type Reply = { id: string; shortcut: string; content: string; sectorName: string
 type ConversationDetail = {
   conversation: ConversationItem;
   messages: MessageItem[];
+  events?: AuditEventItem[];
 };
 
 const STATUS_META: Record<Status, { label: string; chip: string }> = {
@@ -1464,6 +1469,7 @@ export default function InboxClient() {
                 >
                   <MessageList
                     messages={selected.messages}
+                    events={selected.events}
                     mentionNames={mentionNames}
                     onReact={reactToMessage}
                     onOpenImage={setViewerSrc}

@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useRef, useState } from "react";
+import { History } from "lucide-react";
 import {
   IconBan,
   IconFile,
@@ -11,6 +12,14 @@ import {
   IconSmile,
 } from "@/components/icons";
 import { AudioBubblePlayer } from "./AudioBubblePlayer";
+
+export type AuditEventItem = {
+  id: string;
+  action: string;
+  text: string;
+  actorName: string | null;
+  createdAt: string;
+};
 
 /* =========================================================================
    TIPOS compartilhados da bolha de mensagem
@@ -670,6 +679,7 @@ function formatDayLabel(iso: string): string {
    ========================================================================= */
 export function MessageList({
   messages,
+  events = [],
   mentionNames,
   onReact,
   onOpenImage,
@@ -677,6 +687,7 @@ export function MessageList({
   onReply,
 }: {
   messages: MessageItem[];
+  events?: AuditEventItem[];
   mentionNames?: string[];
   onReact?: (message: MessageItem, emoji: string) => void;
   onOpenImage?: (src: string) => void;
@@ -728,15 +739,52 @@ export function MessageList({
     el.classList.add("chat-jump-highlight");
   }
 
+  type TimelineEntry =
+    | { kind: "block"; createdAt: string; block: MessageItem[] }
+    | { kind: "event"; createdAt: string; event: AuditEventItem };
+
+  const timeline: TimelineEntry[] = [
+    ...blocks.map((block) => ({ kind: "block" as const, createdAt: block[0].createdAt, block })),
+    ...events.map((event) => ({ kind: "event" as const, createdAt: event.createdAt, event })),
+  ].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
   let lastDay = "";
 
   return (
     <>
-      {blocks.map((b) => {
-        const currentDay = dayKey(b[0].createdAt);
+      {timeline.map((entry) => {
+        const currentDay = dayKey(entry.createdAt);
         const showDateDivider = currentDay !== "" && currentDay !== lastDay;
         if (currentDay) lastDay = currentDay;
 
+        if (entry.kind === "event") {
+          const ev = entry.event;
+          return (
+            <div key={`ev-${ev.id}`} className="space-y-2">
+              {showDateDivider && (
+                <div className="my-3 flex justify-center">
+                  <span className="rounded-lg border border-slate-200 bg-white px-3 py-1 text-[11px] font-medium text-slate-600 shadow-sm">
+                    {formatDayLabel(entry.createdAt)}
+                  </span>
+                </div>
+              )}
+              <div className="my-2 flex justify-center px-4">
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-medium text-slate-600 shadow-sm"
+                  title={new Date(ev.createdAt).toLocaleString("pt-BR")}
+                >
+                  <History className="h-3 w-3 shrink-0 text-sky-600" aria-hidden />
+                  <span>{ev.text}</span>
+                  <span className="text-[10px] text-slate-500">
+                    · {new Date(ev.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </span>
+              </div>
+            </div>
+          );
+        }
+
+        const b = entry.block;
         const bubble =
           b.length > 1 ? (
             <div id={`msg-${b[0].id}`}>

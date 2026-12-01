@@ -35,10 +35,79 @@ export async function GET(
     return NextResponse.json({ error: "Sem permissao para esta conversa." }, { status: 403 });
   }
 
-  const messages = await prisma.message.findMany({
-    where: { conversationId: id },
-    orderBy: { createdAt: "asc" },
-    take: 500,
+  const [messages, auditLogs] = await Promise.all([
+    prisma.message.findMany({
+      where: { conversationId: id },
+      orderBy: { createdAt: "asc" },
+      take: 500,
+    }),
+    prisma.auditLog.findMany({
+      where: {
+        entity: "Conversation",
+        entityId: id,
+        action: {
+          in: [
+            AUDIT_ACTIONS.CONVERSA_STATUS,
+            AUDIT_ACTIONS.CONVERSA_ATRIBUICAO,
+            AUDIT_ACTIONS.CONVERSA_SETOR,
+          ],
+        },
+      },
+      orderBy: { createdAt: "asc" },
+      take: 200,
+    }),
+  ]);
+
+  // resolve nomes de usuarios e setores citados no metadata da auditoria
+  const userIds = new Set<string>();
+  const sectorIds = new Set<string>();
+  const parsedLogs = auditLogs.map((log) => {
+    let meta: { antes?: string | null; depois?: string | null } = {};
+    if (log.metadata) {
+      try {
+        meta = JSON.parse(log.metadata) as { antes?: string | null; depois?: string | null };
+      } catch {
+        /* ignora metadata invalido */
+      }
+    }
+    if (log.action === AUDIT_ACTIONS.CONVERSA_ATRIBUICAO && meta.depois) userIds.add(meta.depois);
+    if (log.action === AUDIT_ACTIONS.CONVERSA_SETOR && meta.depois) sectorIds.add(meta.depois);
+    return { log, meta };
+  });
+
+  const [users, sectors] = await Promise.all([
+    userIds.size > 0
+      ? prisma.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, name: true } })
+      : Promise.resolve([]),
+    sectorIds.size > 0
+      ? prisma.sector.findMany({ where: { id: { in: [...sectorIds] } }, select: { id: true, name: true } })
+      : Promise.resolve([]),
+  ]);
+  const userMap = new Map(users.map((u) => [u.id, u.name]));
+  const sectorMap = new Map(sectors.map((s) => [s.id, s.name]));
+
+  const events = parsedLogs.map(({ log, meta }) => {
+    const actor = log.actorName || "Sistema";
+    let text = `${actor} atualizou a conversa`;
+    if (log.action === AUDIT_ACTIONS.CONVERSA_STATUS) {
+      if (meta.depois === "CLOSED") text = `${actor} encerrou o chat`;
+      else if (meta.depois === "OPEN" && meta.antes === "CLOSED") text = `${actor} reabriu o chat`;
+      else if (meta.depois === "OPEN") text = `${actor} iniciou o atendimento`;
+      else if (meta.depois === "PENDING") text = `${actor} colocou o chat como pendente`;
+    } else if (log.action === AUDIT_ACTIONS.CONVERSA_ATRIBUICAO) {
+      const targetName = meta.depois ? userMap.get(meta.depois) ?? "outro atendente" : null;
+      text = targetName ? `${actor} atribuiu o chat para ${targetName}` : `${actor} removeu o atendente`;
+    } else if (log.action === AUDIT_ACTIONS.CONVERSA_SETOR) {
+      const sectorName = meta.depois ? sectorMap.get(meta.depois) ?? "outro setor" : null;
+      text = sectorName ? `${actor} moveu o chat para o setor ${sectorName}` : `${actor} removeu o setor`;
+    }
+    return {
+      id: log.id,
+      action: log.action,
+      text,
+      actorName: log.actorName,
+      createdAt: log.createdAt.toISOString(),
+    };
   });
 
   const rawMapped = messages.map((m) => ({
@@ -75,6 +144,7 @@ export async function GET(
   return NextResponse.json({
     conversation: toConversationDTO(conversation),
     messages: finalMessages,
+    events,
   });
 }
 
@@ -138,16 +208,9 @@ export async function PATCH(
     include: conversationInclude,
   });
 
-  emitRealtime({
-    type: "conversation:update",
-    conversationId: id,
-    sectorId: updated.sectorId,
-    status: updated.status,
-  });
-
-  // auditoria: registra o que efetivamente mudou
+  // auditoria: registra o que efetivamente mudou (aguarda antes do retorno p/ aparecer no chat)
   if (data.status && data.status !== existing.status) {
-    void auditLog({
+    await auditLog({
       action: AUDIT_ACTIONS.CONVERSA_STATUS,
       entity: "Conversation",
       entityId: id,
@@ -158,7 +221,7 @@ export async function PATCH(
     });
   }
   if (data.sectorId !== undefined && data.sectorId !== existing.sectorId) {
-    void auditLog({
+    await auditLog({
       action: AUDIT_ACTIONS.CONVERSA_SETOR,
       entity: "Conversation",
       entityId: id,
@@ -172,7 +235,7 @@ export async function PATCH(
     data.assignedUserId !== undefined &&
     data.assignedUserId !== existing.assignedUserId
   ) {
-    void auditLog({
+    await auditLog({
       action: AUDIT_ACTIONS.CONVERSA_ATRIBUICAO,
       entity: "Conversation",
       entityId: id,
@@ -182,6 +245,13 @@ export async function PATCH(
       metadata: { antes: existing.assignedUserId, depois: data.assignedUserId },
     });
   }
+
+  emitRealtime({
+    type: "conversation:update",
+    conversationId: id,
+    sectorId: updated.sectorId,
+    status: updated.status,
+  });
   return NextResponse.json(toConversationDTO(updated));
 }
 
