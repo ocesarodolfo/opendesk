@@ -4,6 +4,7 @@ import { rm } from "node:fs/promises";
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   useMultiFileAuthState,
   makeCacheableSignalKeyStore,
   downloadMediaMessage,
@@ -1179,7 +1180,11 @@ export const waManager = {
     }
 
     const { state, saveCreds } = await useMultiFileAuthState(sessionPath(numberId));
-    const { version } = await fetchLatestBaileysVersion();
+    // fetchLatestWaWebVersion busca o client_revision atual direto do web.whatsapp.com
+    // (evita code 405 quando o baileys-version.json do repo fica desatualizado)
+    const waWeb = await fetchLatestWaWebVersion({ timeout: 5000 }).catch(() => null);
+    const { version } =
+      waWeb?.isLatest ? waWeb : await fetchLatestBaileysVersion();
 
     const socket = makeWASocket({
       version,
