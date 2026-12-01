@@ -3,31 +3,31 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Bell,
+  BellOff,
+  ChevronUp,
+  Monitor,
+  Moon,
+  Sun,
+  User,
+  type LucideIcon,
+} from "lucide-react";
+import {
   getMute,
   setMute,
   getSound,
   setSound,
-  playSound,
   SOUND_OPTIONS,
   type SoundName,
 } from "@/components/notif-sound";
-import {
-  IconSun,
-  IconMoon,
-  IconMonitor,
-  IconBell,
-  IconBellOff,
-  IconUser,
-  IconCheck,
-} from "@/components/icons";
 import PushToggle from "@/components/push-toggle";
 
 type Theme = "light" | "dark" | "system";
-import type { ReactNode } from "react";
-const THEME_OPTIONS: { value: Theme; label: string; Icon: (p: { className?: string }) => ReactNode }[] = [
-  { value: "light", label: "Claro", Icon: IconSun },
-  { value: "dark", label: "Escuro", Icon: IconMoon },
-  { value: "system", label: "Sistema", Icon: IconMonitor },
+
+const THEME_OPTIONS: { value: Theme; label: string; Icon: LucideIcon }[] = [
+  { value: "light", label: "Claro", Icon: Sun },
+  { value: "dark", label: "Escuro", Icon: Moon },
+  { value: "system", label: "Sistema", Icon: Monitor },
 ];
 
 function initials(name: string) {
@@ -59,10 +59,9 @@ export default function UserMenu({ name, role }: { name: string; role: string })
     };
   }, [open]);
 
-  // tema: mesma chave de escolha do app (antes no ThemeToggle)
+  // tema e preferencias de notificacao
   useEffect(() => {
     setTheme((localStorage.getItem("atende_theme") as Theme) || "system");
-    // notificação: espelha as preferencias do inbox (localStorage)
     setMutedLocal(getMute());
     _setSound(getSound());
   }, []);
@@ -88,111 +87,123 @@ export default function UserMenu({ name, role }: { name: string; role: string })
   }
 
   return (
-    <div className="relative flex w-full items-center gap-2" ref={boxRef}>
-      {/* botao do usuario: abre o dropdown */}
+    <div className="relative flex min-w-0 flex-1 items-center" ref={boxRef}>
+      {/* botão do usuário */}
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-slate-100"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-100"
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-600 text-xs font-bold text-white shadow-sm">
           {initials(name)}
         </span>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-sm font-medium text-slate-900">{name}</span>
-          <span className="block truncate text-xs text-slate-500">
+          <span className="block truncate text-[11px] text-slate-500">
             {role === "ADMIN" ? "Administrador" : "Atendente"}
           </span>
         </span>
-        {/* chevron: aponta para cima (menu abre acima) e gira ao abrir */}
-        <svg
-          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`}
-          viewBox="0 0 20 20"
-          fill="currentColor"
+        <ChevronUp
+          className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-150 ${
+            open ? "rotate-180" : ""
+          }`}
           aria-hidden
-        >
-          <path
-            fillRule="evenodd"
-            d="M14.77 12.78a.75.75 0 0 1-1.06 0L10 9.06l-3.72 3.72a.75.75 0 1 1-1.06-1.06l4.25-4.25a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06Z"
-            clipRule="evenodd"
-          />
-        </svg>
+        />
       </button>
 
-      {/* dropdown (abre para cima; limitado a largura da sidebar) */}
+      {/* dropdown (abre acima com largura confortável) */}
       {open && (
         <div
           role="menu"
-          className="absolute bottom-full left-0 z-50 mb-2 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl"
+          className="absolute bottom-full left-0 z-50 mb-2 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl animate-in fade-in-0 zoom-in-95 duration-150"
         >
-          {/* tema */}
-          <p className="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Tema
-          </p>
-          <div className="px-1 pb-2">
-            {THEME_OPTIONS.map((o) => (
-              <button
-                key={o.value}
-                role="menuitem"
-                onClick={() => changeTheme(o.value)}
-                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs ${
-                  theme === o.value
-                    ? "bg-indigo-600/15 font-medium text-indigo-600"
-                    : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                <span aria-hidden className="w-5 shrink-0 text-center border-none">
-                  <o.Icon className="inline h-4 w-4" />
-                </span>
-                <span className="min-w-0 flex-1 truncate text-left">{o.label}</span>
-                <span
-                  aria-hidden
-                  className={`shrink-0 text-xs ${theme === o.value ? "text-indigo-500" : "opacity-0"}`}
-                >
-                  <IconCheck className="inline h-3.5 w-3.5" />
-                </span>
-              </button>
-            ))}
+          {/* cabeçalho do usuário */}
+          <div className="border-b border-slate-100 bg-slate-50 px-3 py-2.5">
+            <p className="truncate text-xs font-semibold text-slate-900">{name}</p>
+            <p className="truncate text-[11px] text-slate-500">
+              {role === "ADMIN" ? "Administrador" : "Atendente"}
+            </p>
           </div>
 
-          <div className="border-t border-slate-200 px-1 py-2">
-            <p className="px-2 pb-1 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Notificação
+          {/* tema em controle segmentado */}
+          <div className="p-3">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Tema
+            </p>
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+              {THEME_OPTIONS.map((o) => {
+                const active = theme === o.value;
+                const Icon = o.Icon;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => changeTheme(o.value)}
+                    className={`flex flex-col items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-[11px] font-medium transition-all ${
+                      active
+                        ? "bg-white font-semibold text-sky-700 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" aria-hidden />
+                    <span>{o.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* notificações e som */}
+          <div className="border-t border-slate-100 p-3">
+            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Notificações
             </p>
             <button
+              type="button"
               role="menuitem"
               onClick={() => {
                 const next = !muted;
                 setMutedLocal(next);
                 setMute(next);
               }}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
               title={muted ? "Ativar aviso sonoro" : "Silenciar aviso sonoro"}
             >
-              <span aria-hidden className="w-5 shrink-0 text-center">
+              <span className="flex items-center gap-2">
                 {muted ? (
-                  <IconBellOff className="inline h-4 w-4" />
+                  <BellOff className="h-4 w-4 text-slate-500" aria-hidden />
                 ) : (
-                  <IconBell className="inline h-4 w-4" />
+                  <Bell className="h-4 w-4 text-emerald-600" aria-hidden />
                 )}
+                <span>{muted ? "Som silenciado" : "Som ativo"}</span>
               </span>
-              <span className="min-w-0 flex-1 text-left">{muted ? "Silenciado" : "Som ativo"}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  muted ? "bg-slate-100 text-slate-500" : "bg-emerald-100 text-emerald-700"
+                }`}
+              >
+                {muted ? "Off" : "On"}
+              </span>
             </button>
+
             {!muted ? (
-              <div className="flex flex-wrap gap-1 px-2 pt-1">
+              <div className="mt-1.5 grid grid-cols-2 gap-1">
                 {SOUND_OPTIONS.map((o) => (
                   <button
                     key={o.value}
+                    type="button"
                     role="menuitem"
                     onClick={() => {
                       _setSound(o.value);
-                      setSound(o.value); // persiste + pre-listen
+                      setSound(o.value);
                     }}
-                    className={`rounded px-2 py-1 text-xs ${
+                    className={`truncate rounded-md px-2 py-1 text-left text-[11px] transition-colors ${
                       sound === o.value
-                        ? "bg-indigo-600/20 font-medium text-indigo-600"
-                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                        ? "bg-sky-50 font-semibold text-sky-700"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                     }`}
                   >
                     {o.label}
@@ -200,20 +211,22 @@ export default function UserMenu({ name, role }: { name: string; role: string })
                 ))}
               </div>
             ) : null}
-            <PushToggle />
+
+            <div className="mt-1">
+              <PushToggle />
+            </div>
           </div>
 
-          <div className="border-t border-slate-200 py-1">
+          {/* link do perfil */}
+          <div className="border-t border-slate-100 p-1.5">
             <Link
               href="/conta"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2 rounded-md mx-1 px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
             >
-              <span aria-hidden className="w-5 shrink-0 text-center">
-                <IconUser className="inline h-4 w-4" />
-              </span>
-              <span className="min-w-0 flex-1 truncate">Meu perfil</span>
+              <User className="h-4 w-4 text-slate-500" aria-hidden />
+              <span>Meu perfil e senha</span>
             </Link>
           </div>
         </div>
