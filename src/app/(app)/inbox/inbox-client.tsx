@@ -2123,7 +2123,7 @@ function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
     >
       {/* moldura: a animacao de entrada fica aqui e o zoom/arraste no <img> */}
       <figure
-        className="viewer-frame pointer-events-auto m-auto max-h-full max-w-full"
+        className="viewer-frame pointer-events-auto m-auto flex max-h-full max-w-full items-center justify-center p-4"
         style={{ animationDelay: "0.02s" }}
       >
         <img
@@ -2132,7 +2132,7 @@ function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
           draggable={false}
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={reset}
-          className="max-h-full max-w-full select-none rounded-md shadow-2xl shadow-black/60"
+          className="max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] select-none rounded-md object-contain shadow-2xl shadow-black/60"
           style={{
             transform: `translate(${pos.x}px, ${pos.y}px) scale(${scale})`,
             cursor: scale > 1 ? "grab" : "zoom-in",

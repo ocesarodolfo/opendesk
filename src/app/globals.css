@@ -85,6 +85,7 @@ html.dark .bg-slate-100 { background-color: #0b141a; }
 html.dark .bg-slate-50  { background-color: #1a242c; }
 html.dark .bg-white     { background-color: #111b21; }
 html.dark .bg-white\/85 { background-color: rgb(17 27 33 / 0.88); }
+html.dark .bg-white\/90 { background-color: rgb(17 27 33 / 0.92); }
 html.dark .bg-slate-200 { background-color: #202c33; } /* bubble receive / tabs */
 /* texto (contraste AA >= 4.5:1 sobre #111b21 e #0b141a) */
 html.dark .text-slate-900 { color: #e9edef; }
