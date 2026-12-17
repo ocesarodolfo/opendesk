@@ -5,6 +5,7 @@ import { waManager, buildWireMentionText, type OutgoingMentionInput } from "@/li
 import { emitRealtime } from "@/lib/realtime";
 import { canViewConversation, getSectorScope } from "@/lib/scope";
 import { auditLog, AUDIT_ACTIONS } from "@/lib/audit";
+import { syncConversationOnAgentReply } from "@/lib/conversation-reply";
 
 // Apagar mensagem "para todos": envia REVOKE ao WhatsApp e marca no banco
 export async function DELETE(
@@ -160,15 +161,17 @@ export async function POST(
       },
     });
 
-    await prisma.conversation.update({
-      where: { id },
-      data: { lastMessageAt: message.createdAt },
+    const nextStatus = await syncConversationOnAgentReply({
+      conversation,
+      messageCreatedAt: message.createdAt,
+      session,
+      req,
     });
 
     emitRealtime({
       type: "message:new",
       conversationId: id,
-      message: { ...message, conversationStatus: conversation.status },
+      message: { ...message, conversationStatus: nextStatus },
     });
 
     void auditLog({

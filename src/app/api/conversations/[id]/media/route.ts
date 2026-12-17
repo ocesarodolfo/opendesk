@@ -6,6 +6,7 @@ import { emitRealtime } from "@/lib/realtime";
 import { isUploadAllowed, MAX_UPLOAD_BYTES, saveMediaFile } from "@/lib/media";
 import { canViewConversation, getSectorScope } from "@/lib/scope";
 import { auditLog, AUDIT_ACTIONS } from "@/lib/audit";
+import { syncConversationOnAgentReply } from "@/lib/conversation-reply";
 
 // Envio de midia pelo atendente (multipart/form-data: file + caption)
 export async function POST(
@@ -135,10 +136,17 @@ export async function POST(
     );
   }
 
+  const nextStatus = await syncConversationOnAgentReply({
+    conversation,
+    messageCreatedAt: message.createdAt,
+    session,
+    req,
+  });
+
   emitRealtime({
     type: "message:new",
     conversationId: id,
-    message: { ...message, externalId: null, createdAt: message.createdAt, conversationStatus: conversation.status },
+    message: { ...message, externalId: null, createdAt: message.createdAt, conversationStatus: nextStatus },
   });
 
   void auditLog({
