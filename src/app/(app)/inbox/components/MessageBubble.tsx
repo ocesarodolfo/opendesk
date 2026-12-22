@@ -65,6 +65,7 @@ export type MessageItem = {
 
 // midia sem legenda = bolha com padding minimo (midia colada nos cantos)
 const MEDIA_ONLY_CLASS = "overflow-hidden rounded-2xl shadow-sm";
+const MEDIA_CARD_CLASS = "rounded-2xl p-2 shadow-sm";
 const TEXTUAL_CLASS = "rounded-2xl px-3.5 py-2 shadow-sm";
 
 export const BUBBLE_OUT =
@@ -231,7 +232,9 @@ export function MessageBubble({
           className={
             isSticker
               ? "h-32 w-32 cursor-zoom-in rounded-md object-contain transition-opacity hover:opacity-90"
-              : "-mb-1 aspect-[4/3] w-[260px] max-w-full cursor-zoom-in rounded-md object-cover transition-opacity hover:opacity-90 sm:w-[300px]"
+              : mediaOnly
+                ? "block aspect-[4/3] w-full cursor-zoom-in object-cover transition-opacity hover:opacity-90"
+                : "block aspect-[4/3] w-full cursor-zoom-in rounded-lg object-cover transition-opacity hover:opacity-90"
           }
         />
       );
@@ -240,7 +243,11 @@ export function MessageBubble({
         <video
           src={src}
           controls
-          className="aspect-[4/3] w-[260px] max-w-full rounded-md bg-black object-contain sm:w-[300px]"
+          className={
+            mediaOnly
+              ? "block aspect-[4/3] w-full bg-black object-contain"
+              : "block aspect-[4/3] w-full rounded-lg bg-black object-contain"
+          }
         />
       );
     } else if (message.mediaType?.startsWith("audio/")) {
@@ -261,7 +268,11 @@ export function MessageBubble({
     body = (
       <>
         {body}
-        <p className="mt-1 whitespace-pre-wrap break-words">
+        <p
+          className={`${message.mediaUrl ? "mt-2" : ""} ${
+            isVisualMedia ? "px-1" : ""
+          } whitespace-pre-wrap break-words`}
+        >
           {renderTextWithMentions(message.content, mentionNames)}
         </p>
       </>
@@ -273,7 +284,15 @@ export function MessageBubble({
     <div className={`group mb-1.5 flex ${isOut ? "justify-end" : "justify-start"}`}>
       {/* o limite de largura fica AQUI (containing block com largura definida):
           em um wrapper shrink-to-fit o % não resolve e a bolha estoura/quebra errado */}
-      <div className="relative min-w-[84px] max-w-[70%]">
+      <div
+        className={`relative ${
+          isVisualMedia
+            ? mediaOnly
+              ? "w-[260px] max-w-[82%] sm:w-[300px] sm:max-w-[70%]"
+              : "w-[272px] max-w-[82%] sm:w-[316px] sm:max-w-[70%]"
+            : "min-w-[84px] max-w-[70%]"
+        }`}
+      >
         {/* menu de acoes: RESPONDER / APAGAR (abre no ⋯ do hover) */}
         {(onReply || canDelete) && !message.deleted ? (
           <div className={`${
@@ -307,19 +326,29 @@ export function MessageBubble({
         ) : null}
         <div
           id={`msg-${message.id}`}
-          className={`border text-sm shadow-sm ${mediaOnly ? MEDIA_ONLY_CLASS : TEXTUAL_CLASS} ${
-            isOut ? BUBBLE_OUT : BUBBLE_IN
-          }`}
+          className={`border text-sm shadow-sm ${
+            mediaOnly ? MEDIA_ONLY_CLASS : isVisualMedia ? MEDIA_CARD_CLASS : TEXTUAL_CLASS
+          } ${isOut ? BUBBLE_OUT : BUBBLE_IN}`}
         >
           {/* etiqueta de encaminhada — como o WhatsApp */}
           {message.forwarded ? (
-            <p className="mb-0.5 flex items-center gap-1 text-xs italic text-slate-500">
+            <p
+              className={`mb-1 flex items-center gap-1 text-xs italic text-slate-500 ${
+                isVisualMedia && !mediaOnly ? "px-1" : ""
+              }`}
+            >
               <IconForward className="h-3.5 w-3.5 shrink-0" /> Encaminhada
             </p>
           ) : null}
           {/* grupo: nome do participante que enviou (acima da citacao, igual ao WhatsApp) */}
           {!isOut && message.senderName ? (
-            <p className="mb-0.5 text-xs font-semibold text-sky-700">{message.senderName}</p>
+            <p
+              className={`text-xs font-semibold text-sky-700 ${
+                isVisualMedia ? "mb-1.5 px-1" : "mb-1"
+              }`}
+            >
+              {message.senderName}
+            </p>
           ) : null}
           {/* resposta citando outra mensagem ("responder" do WhatsApp) */}
           {message.quotedSnippet ? (
@@ -327,7 +356,7 @@ export function MessageBubble({
               type="button"
               onClick={() => onJumpToQuote?.(message)}
               title="Ir para a mensagem citada"
-              className={`mb-1 block w-full cursor-pointer text-left transition hover:brightness-95 ${QUOTE_BOX} ${
+              className={`mb-1.5 block w-full cursor-pointer text-left transition hover:brightness-95 ${QUOTE_BOX} ${
                 mediaOnly ? "mx-0.5 mt-0.5" : ""
               }`}
             >
@@ -346,7 +375,7 @@ export function MessageBubble({
           {body}
           <p
             className={`flex items-center justify-end gap-1 text-right text-xs ${
-              mediaOnly ? "mt-0.5 px-2 pb-0.5" : "mt-1"
+              mediaOnly ? "px-2.5 py-1" : isVisualMedia ? "mt-1 px-1" : "mt-1"
             } ${
               message.status === "FAILED"
                 ? META_FAILED
@@ -537,14 +566,20 @@ function AlbumBubble({
 
   return (
     <div className={`group mb-1.5 flex ${isOut ? "justify-end" : "justify-start"}`}>
-      <div className="relative min-w-[84px] max-w-[70%]">
+      <div
+        className={`relative ${
+          allDeleted
+            ? "min-w-[84px] max-w-[70%]"
+            : "w-[260px] max-w-[82%] sm:w-[300px] sm:max-w-[70%]"
+        }`}
+      >
         <div className={`border text-sm shadow-sm overflow-hidden rounded-xl ${isOut ? BUBBLE_OUT : BUBBLE_IN}`}>
           {allDeleted ? (
             <p className="flex items-center gap-1.5 px-3 py-2 text-sm italic text-slate-500">
               <IconBan className="h-4 w-4 shrink-0" /> Mensagem apagada para todos
             </p>
           ) : (
-            <div className="grid w-[260px] max-w-full grid-cols-2 gap-0.5 sm:w-[300px]">
+            <div className="grid w-full grid-cols-2 gap-0.5">
               {items.map((m, i) => {
                 const src = m.mediaUrl ? `/api/media/${m.mediaUrl}` : null;
                 const isImg = (m.mediaType ?? "").startsWith("image/");
@@ -592,11 +627,15 @@ function AlbumBubble({
             </div>
           )}
           {caption && !allDeleted ? (
-            <p className="whitespace-pre-wrap break-words px-3 py-2">
+            <p className="whitespace-pre-wrap break-words px-3 pt-2 pb-1">
               {renderTextWithMentions(caption, mentionNames)}
             </p>
           ) : null}
-          <p className={`flex items-center justify-end gap-1 px-3 pb-2 text-right text-xs ${failed && !pending ? META_FAILED : isOut ? META_OUT : META_IN}`}>
+          <p
+            className={`flex items-center justify-end gap-1 px-3 pb-1.5 ${
+              !caption ? "mt-0.5" : ""
+            } text-right text-xs ${failed && !pending ? META_FAILED : isOut ? META_OUT : META_IN}`}
+          >
             {failed && !pending ? "falhou" : ""}
             {new Date(first.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
             {isOut && !failed ? (
