@@ -175,6 +175,8 @@ model Message {
   quotedSnippet  String? // texto/vista rapida da mensagem citada
   quotedSender   String? // telefone de quem enviou a mensagem original
   quotedSenderName String? // nome resolvida de quem falou a mensagem citada
+  quotedMessageId  String? // id local (Message.id) da mensagem citada, quando disponivel
+  quotedExternalId String? // stanzaId do WhatsApp (externalId da mensagem citada)
   // Reacao (emoji) na mensagem — uma por mensagem (ultima vence)
   reaction       String?
   // true = reacao colocada pelo atendente (painel); false/undefined = do contato

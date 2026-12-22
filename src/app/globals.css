@@ -152,6 +152,10 @@ html.dark .chat-bubble-in .chat-quote {
 html.dark .chat-bubble-out .chat-quote {
   background-color: #004d40;
 }
+html.dark .chat-bubble-in .chat-quote:hover,
+html.dark .chat-bubble-out .chat-quote:hover {
+  filter: brightness(1.15);
+}
 /* bloco de citacao dentro das bolhas */
 html.dark .chat-quote {
   background-color: #1e2635;

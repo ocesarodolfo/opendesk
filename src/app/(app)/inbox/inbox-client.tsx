@@ -183,7 +183,12 @@ export default function InboxClient() {
   // modo resposta: barra acima do composer com a mensagem citada (pragmatico —
   // Baileys 6.x usa a stanza da mensagem original para cotar no WA; guardamos
   // a citacao no lado do painel)
-  const [replyTo, setReplyTo] = useState<{ name: string; snippet: string } | null>(null);
+  const [replyTo, setReplyTo] = useState<{
+    id: string;
+    externalId?: string | null;
+    name: string;
+    snippet: string;
+  } | null>(null);
   const [sending, setSending] = useState(false);
   const [usersList, setUsersList] = useState<UserOption[]>([]);
   const [me, setMe] = useState<Me | null>(null);
@@ -602,6 +607,8 @@ export default function InboxClient() {
       pending: true,
       quotedSnippet: replyTo?.snippet ?? undefined,
       quotedSenderName: replyTo?.name ?? undefined,
+      quotedMessageId: replyTo?.id ?? null,
+      quotedExternalId: replyTo?.externalId ?? null,
     };
     setSelected((prev) =>
       prev && prev.conversation.id === convId
@@ -623,6 +630,7 @@ export default function InboxClient() {
           content: text,
           replyName: reply?.name ?? null,
           replySnippet: reply?.snippet ?? null,
+          replyToMessageId: reply?.id ?? null,
           ...(conv.contactIsGroup && mentionsToSend.length > 0
             ? { mentions: mentionsToSend }
             : {}),
@@ -679,6 +687,8 @@ export default function InboxClient() {
     const name =
       message.direction === "OUTGOING" ? "Você" : message.senderName ?? "Contato";
     setReplyTo({
+      id: message.id,
+      externalId: message.externalId ?? null,
       name,
       snippet:
         (message.content || message.fileName || "Mídia").slice(0, 120),
@@ -1475,6 +1485,9 @@ export default function InboxClient() {
                     onOpenImage={setViewerSrc}
                     onDelete={deleteForAll}
                     onReply={startReply}
+                    onQuoteNotFound={() =>
+                      showToast("Mensagem citada não encontrada no histórico carregado.", "info")
+                    }
                   />
                   <div ref={bottomRef} />
                 </div>

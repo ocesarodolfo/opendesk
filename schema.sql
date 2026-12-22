@@ -114,6 +114,8 @@ CREATE TABLE `Message` (
     `quotedSnippet` TEXT NULL,
     `quotedSender` VARCHAR(255) NULL,
     `quotedSenderName` VARCHAR(255) NULL,
+    `quotedMessageId` VARCHAR(191) NULL,
+    `quotedExternalId` VARCHAR(255) NULL,
     `reaction` VARCHAR(191) NULL,
     `reactionMine` BOOLEAN NULL,
     `deleted` BOOLEAN NOT NULL DEFAULT false,

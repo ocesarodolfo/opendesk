@@ -122,6 +122,8 @@ export async function GET(
     quotedSnippet: m.quotedSnippet,
     quotedSender: m.quotedSender,
     quotedSenderName: m.quotedSenderName,
+    quotedMessageId: m.quotedMessageId,
+    quotedExternalId: m.quotedExternalId,
     forwarded: m.forwarded,
     reaction: m.reaction,
     reactionMine: m.reactionMine,

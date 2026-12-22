@@ -141,6 +141,14 @@ export async function POST(
       mentionedJids.length > 0 ? mentionedJids : undefined
     );
 
+    const replyTarget =
+      typeof body.replyToMessageId === "string" && body.replyToMessageId.trim()
+        ? await prisma.message.findFirst({
+            where: { id: body.replyToMessageId.trim(), conversationId: id },
+            select: { id: true, externalId: true },
+          })
+        : null;
+
     const message = await prisma.message.create({
       data: {
         conversationId: id,
@@ -158,6 +166,8 @@ export async function POST(
           typeof body.replyName === "string" && body.replyName.trim()
             ? body.replyName.trim().slice(0, 80)
             : null,
+        quotedMessageId: replyTarget?.id ?? null,
+        quotedExternalId: replyTarget?.externalId ?? null,
       },
     });
 
@@ -191,6 +201,9 @@ export async function POST(
         status: message.status,
         quotedSnippet: message.quotedSnippet,
         quotedSenderName: message.quotedSenderName,
+        quotedMessageId: message.quotedMessageId,
+        quotedExternalId: message.quotedExternalId,
+        externalId: message.externalId,
         createdAt: message.createdAt.toISOString(),
       },
     });

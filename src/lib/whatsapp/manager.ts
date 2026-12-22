@@ -57,6 +57,8 @@ type IncomingMessage = {
 // mensagem citada (reply do WhatsApp) reduzida para exibicao
 type QuotedInfo = {
   snippet: string;
+  // id (stanzaId) da mensagem original no WhatsApp
+  stanzaId: string | null;
   // digitos do autor da mensagem citada (PN quando o WhatsApp informa;
   // senao LID). Pode nao ser formatavel como telefone — exidade no UI
   sender: string | null;
@@ -921,9 +923,11 @@ async function resolveTextMentions(
 
 /** Rotulo curto quando a mensagem citada e midia sem legenda. */
 function quotedMediaLabel(m: NonNullable<IncomingMessage["message"]>): string {
+  const extra = m as { stickerMessage?: unknown; ptvMessage?: unknown };
   if (m.imageMessage) return "[Imagem]";
-  if (m.videoMessage) return "[Video]";
+  if (m.videoMessage || extra.ptvMessage) return "[Video]";
   if (m.audioMessage) return "[Audio]";
+  if (extra.stickerMessage) return "[Figurinha]";
   if (m.documentMessage) return m.documentMessage.fileName ? `[Documento: ${m.documentMessage.fileName}]` : "[Documento]";
   return "[Mensagem]";
 }
@@ -955,36 +959,51 @@ function detectForwarded(msg: IncomingMessage): boolean {
 function extractQuote(msg: IncomingMessage): QuotedInfo | null {
   const m = unwrapMessage(msg);
   if (!m) return null;
+  const mExtra = m as {
+    stickerMessage?: { contextInfo?: unknown };
+    ptvMessage?: { contextInfo?: unknown };
+  };
   const ci = (m.extendedTextMessage?.contextInfo ??
     m.imageMessage?.contextInfo ??
     m.videoMessage?.contextInfo ??
     m.documentMessage?.contextInfo ??
-    m.audioMessage?.contextInfo) as
+    m.audioMessage?.contextInfo ??
+    mExtra.stickerMessage?.contextInfo ??
+    mExtra.ptvMessage?.contextInfo) as
     | {
+        stanzaId?: string | null;
         quotedMessage?: Record<string, unknown>;
         participantPn?: string | null;
         participant?: string | null;
       }
     | null | undefined;
+  const stanzaId =
+    typeof ci?.stanzaId === "string" && ci.stanzaId.trim()
+      ? ci.stanzaId.trim()
+      : null;
   const quoted = unwrapMessageContent(ci?.quotedMessage);
-  if (!quoted) return null;
+  if (!quoted && !stanzaId) return null;
 
-  const q = quoted as {
-    conversation?: string;
-    extendedTextMessage?: { text?: string };
-    imageMessage?: { caption?: string };
-    videoMessage?: { caption?: string };
-    documentMessage?: { caption?: string };
-  };
-  const snippet =
-    q.conversation ??
-    q.extendedTextMessage?.text ??
-    q.imageMessage?.caption ??
-    q.videoMessage?.caption ??
-    q.documentMessage?.caption ??
-    quotedMediaLabel(q as never);
-  const trimmed = snippet.trim().slice(0, 200);
-  if (!trimmed) return null;
+  let snippet = "";
+  let quotedMentionedJids: string[] = [];
+  if (quoted) {
+    const q = quoted as {
+      conversation?: string;
+      extendedTextMessage?: { text?: string };
+      imageMessage?: { caption?: string };
+      videoMessage?: { caption?: string };
+      documentMessage?: { caption?: string };
+    };
+    const rawSnippet =
+      q.conversation?.trim() ||
+      q.extendedTextMessage?.text?.trim() ||
+      q.imageMessage?.caption?.trim() ||
+      q.videoMessage?.caption?.trim() ||
+      q.documentMessage?.caption?.trim() ||
+      quotedMediaLabel(q as never);
+    snippet = rawSnippet.slice(0, 200);
+    quotedMentionedJids = extractMentionedJidsFromContent(quoted);
+  }
 
   // autor da mensagem citada: PN real primeiro (era LID: o participant costuma
   // ser "@lid"); corta o device (":25") antes dos digitos
@@ -992,10 +1011,11 @@ function extractQuote(msg: IncomingMessage): QuotedInfo | null {
   const anyJid = pnJid || ci?.participant || "";
   const senderDigits = anyJid ? digitsOnly(anyJid.split("@")[0].split(":")[0]) : "";
   return {
-    snippet: trimmed,
+    snippet,
+    stanzaId,
     sender: senderDigits || null,
     senderJidDigits: senderDigits || null,
-    quotedMentionedJids: extractMentionedJidsFromContent(quoted),
+    quotedMentionedJids,
   };
 }
 
@@ -1677,14 +1697,47 @@ export const waManager = {
 
     // 4) mensagem e citacao
     const quoted = extractQuote(msg);
-    const resolvedQuotedSnippet = quoted?.snippet
-      ? await resolveTextMentions(numberId, quoted.snippet, {
-          mentionedJids: quoted.quotedMentionedJids,
-          groupJid: isGroup ? jid : null,
-          conversationId: conversation.id,
-          groupMeta,
+    const quotedTarget = quoted?.stanzaId
+      ? await prisma.message.findFirst({
+          where: { conversationId: conversation.id, externalId: quoted.stanzaId },
+          select: {
+            id: true,
+            direction: true,
+            senderName: true,
+            content: true,
+            mediaType: true,
+            fileName: true,
+          },
         })
       : null;
+
+    let resolvedQuotedSnippet: string | null = null;
+    if (quoted?.snippet) {
+      resolvedQuotedSnippet = await resolveTextMentions(numberId, quoted.snippet, {
+        mentionedJids: quoted.quotedMentionedJids,
+        groupJid: isGroup ? jid : null,
+        conversationId: conversation.id,
+        groupMeta,
+      });
+    } else if (quotedTarget) {
+      const targetText = quotedTarget.content.trim();
+      if (targetText) {
+        resolvedQuotedSnippet = targetText.slice(0, 200);
+      } else {
+        const mt = quotedTarget.mediaType ?? "";
+        if (mt === "image/webp" || mt === "video/webp") resolvedQuotedSnippet = "[Figurinha]";
+        else if (mt.startsWith("image/")) resolvedQuotedSnippet = "[Imagem]";
+        else if (mt.startsWith("video/")) resolvedQuotedSnippet = "[Video]";
+        else if (mt.startsWith("audio/")) resolvedQuotedSnippet = "[Audio]";
+        else if (mt || quotedTarget.fileName) {
+          resolvedQuotedSnippet = quotedTarget.fileName
+            ? `[Documento: ${quotedTarget.fileName}]`.slice(0, 200)
+            : "[Documento]";
+        } else {
+          resolvedQuotedSnippet = "[Mensagem]";
+        }
+      }
+    }
 
     const directory = isGroup
       ? await buildGroupParticipantDirectory(numberId, jid, conversation.id, { groupMeta })
@@ -1724,6 +1777,13 @@ export const waManager = {
       } else {
         quotedSenderName = contact.name ?? null;
       }
+    }
+    if (!quotedSenderName && quotedTarget) {
+      quotedSenderName =
+        quotedTarget.direction === "OUTGOING"
+          ? "Você"
+          : (quotedTarget.senderName ??
+            (!isGroup ? (contact.name ?? contact.pushName ?? null) : null));
     }
 
     // em grupos, resolve o nome exibido do participante que enviou a mensagem
@@ -1768,6 +1828,8 @@ export const waManager = {
         forwarded: detectForwarded(msg),
         quotedSender: quoted?.sender ?? null,
         quotedSenderName,
+        quotedMessageId: quotedTarget?.id ?? null,
+        quotedExternalId: quoted?.stanzaId ?? null,
         createdAt,
       },
     });

@@ -12,6 +12,7 @@ import {
   IconSmile,
 } from "@/components/icons";
 import { AudioBubblePlayer } from "./AudioBubblePlayer";
+import { findQuotedMessage } from "./quote-match";
 
 export type AuditEventItem = {
   id: string;
@@ -38,6 +39,10 @@ export type MessageItem = {
   quotedSender?: string | null;
   /** nome resolvido do autor da mensagem citada (grupo/participante/contato) */
   quotedSenderName?: string | null;
+  /** id local (Message.id) da mensagem citada, quando disponivel */
+  quotedMessageId?: string | null;
+  /** stanzaId do WhatsApp (externalId da mensagem citada) */
+  quotedExternalId?: string | null;
   reaction?: string | null;
   reactionMine?: boolean | null;
   /** envio otimista: bolha temporaria que ainda nao tinha confirmacao do servidor */
@@ -322,7 +327,7 @@ export function MessageBubble({
               type="button"
               onClick={() => onJumpToQuote?.(message)}
               title="Ir para a mensagem citada"
-              className={`chat-quote mb-1 block w-full cursor-pointer text-left transition hover:brightness-95 ${QUOTE_BOX} ${
+              className={`mb-1 block w-full cursor-pointer text-left transition hover:brightness-95 ${QUOTE_BOX} ${
                 mediaOnly ? "mx-0.5 mt-0.5" : ""
               }`}
             >
@@ -685,6 +690,7 @@ export function MessageList({
   onOpenImage,
   onDelete,
   onReply,
+  onQuoteNotFound,
 }: {
   messages: MessageItem[];
   events?: AuditEventItem[];
@@ -693,6 +699,7 @@ export function MessageList({
   onOpenImage?: (src: string) => void;
   onDelete?: (message: MessageItem) => void;
   onReply?: (message: MessageItem) => void;
+  onQuoteNotFound?: () => void;
 }) {
   const blocks: MessageItem[][] = [];
   let current: MessageItem[] = [];
@@ -712,27 +719,26 @@ export function MessageList({
   }
   if (current.length) blocks.push(current);
 
-  function jumpToQuote(quotedMsg: MessageItem) {
-    const snippet = quotedMsg.quotedSnippet?.trim();
-    if (!snippet) return;
-    const currentIdx = messages.findIndex((m) => m.id === quotedMsg.id);
-    const searchLimit = currentIdx >= 0 ? currentIdx : messages.length;
-    let target: MessageItem | undefined;
-    for (let i = searchLimit - 1; i >= 0; i -= 1) {
-      const m = messages[i];
-      if (m.id === quotedMsg.id) continue;
-      const candidate = (m.content || m.fileName || "Mídia").slice(0, 120).trim();
-      if (
-        candidate === snippet ||
-        (m.content && (m.content.startsWith(snippet) || m.content.includes(snippet)))
-      ) {
-        target = m;
-        break;
-      }
+  const blockDomIdByMessageId = new Map<string, string>();
+  for (const block of blocks) {
+    const anchorId = block[0].id;
+    for (const item of block) {
+      blockDomIdByMessageId.set(item.id, anchorId);
     }
-    if (!target) return;
-    const el = document.getElementById(`msg-${target.id}`);
-    if (!el) return;
+  }
+
+  function jumpToQuote(quotedMsg: MessageItem) {
+    const target = findQuotedMessage(messages, quotedMsg);
+    if (!target) {
+      onQuoteNotFound?.();
+      return;
+    }
+    const domId = blockDomIdByMessageId.get(target.id) ?? target.id;
+    const el = document.getElementById(`msg-${domId}`);
+    if (!el) {
+      onQuoteNotFound?.();
+      return;
+    }
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     el.classList.remove("chat-jump-highlight");
     void el.offsetWidth;
