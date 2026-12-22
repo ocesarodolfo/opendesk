@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
+import { canViewConversation, getSectorScope } from "@/lib/scope";
 import { waManager } from "@/lib/whatsapp/manager";
 import { auditLog, AUDIT_ACTIONS } from "@/lib/audit";
 
@@ -14,17 +15,25 @@ function mergeStatus(
   return dbStatus === "CONNECTED" ? "DISCONNECTED" : dbStatus;
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Nao autenticado" }, { status: 401 });
 
+  const scoped = new URL(req.url).searchParams.get("scoped") === "1";
+  const scope = scoped ? await getSectorScope(session) : null;
+
   const numbers = await prisma.whatsAppNumber.findMany({
+    ...(scoped ? { where: { active: true } } : {}),
     orderBy: { createdAt: "asc" },
     include: { sector: { select: { name: true } } },
   });
 
+  const filtered = scope
+    ? numbers.filter((n) => canViewConversation(scope, n.sectorId))
+    : numbers;
+
   return NextResponse.json(
-    numbers.map((n) => {
+    filtered.map((n) => {
       const live = waManager.getStatus(n.id);
       return {
         id: n.id,

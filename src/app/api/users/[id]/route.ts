@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, hashPassword } from "@/lib/auth";
+import { getSession, hashPassword, invalidateUserAuthCache } from "@/lib/auth";
 import { auditLog, AUDIT_ACTIONS } from "@/lib/audit";
 
 // Regra de protecao: um ADMIN nao pode inativar o proprio cadastro
@@ -108,6 +108,8 @@ export async function PATCH(
       },
     });
   });
+
+  invalidateUserAuthCache(id);
 
   const changes: string[] = [];
   if (data.name !== undefined) changes.push(`nome=${data.name}`);

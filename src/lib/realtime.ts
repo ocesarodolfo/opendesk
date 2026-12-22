@@ -7,10 +7,10 @@ const globalForBus = globalThis as unknown as { __atendimento_bus?: EventEmitter
 
 export type RealtimeEvent =
   | { type: "connected" }
-  | { type: "message:new"; conversationId: string; sectorId?: string | null; message: unknown }
-  | { type: "message:update"; conversationId: string; sectorId?: string | null; message: unknown }
-  | { type: "conversation:read"; conversationId: string; sectorId?: string | null; message: unknown }
-  | { type: "conversation:update"; conversationId: string; sectorId?: string | null; status?: string }
+  | { type: "message:new"; conversationId: string; sectorId: string | null; message: unknown }
+  | { type: "message:update"; conversationId: string; sectorId: string | null; message: unknown }
+  | { type: "conversation:read"; conversationId: string; sectorId: string | null; message: unknown }
+  | { type: "conversation:update"; conversationId: string; sectorId: string | null; status?: string }
   | { type: "connection:update"; numberId: string; status: string };
 
 export function getRealtimeBus(): EventEmitter {

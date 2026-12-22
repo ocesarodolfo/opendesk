@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { mimeFor, readMediaFile } from "@/lib/media";
+import { mimeFor, openMediaStream, statMediaFile } from "@/lib/media";
 
-// Serve arquivos de midia gravados em MEDIA_DIR (somente usuarios autenticados).
+// Serve arquivos de midia gravados em MEDIA_DIR/S3 via streaming (somente usuarios autenticados).
 // GET /api/media/msg-<uuid>.jpg            -> inline (p/ <img>, <audio>, <video>)
 // GET /api/media/msg-<uuid>.pdf?download=1 -> anexo
 export async function GET(
@@ -19,13 +19,13 @@ export async function GET(
     return new NextResponse("Invalid name", { status: 400 });
   }
 
-  const buffer = await readMediaFile(name);
-  if (!buffer) return new NextResponse("Not found", { status: 404 });
+  const info = await statMediaFile(name);
+  if (!info) return new NextResponse("Not found", { status: 404 });
 
   const url = new URL(req.url);
   const isDownload = Boolean(url.searchParams.get("download"));
   const mime = mimeFor(name);
-  const total = buffer.byteLength;
+  const total = info.size;
   const rangeHeader = req.headers.get("range");
 
   if (rangeHeader && !isDownload && total > 0) {
@@ -74,18 +74,23 @@ export async function GET(
       });
     }
 
-    const chunk = buffer.subarray(start, end + 1);
-    return new NextResponse(new Uint8Array(chunk), {
+    const stream = await openMediaStream(name, { start, end });
+    if (!stream) return new NextResponse("Not found", { status: 404 });
+
+    return new NextResponse(stream, {
       status: 206,
       headers: {
         "Content-Type": mime,
-        "Content-Length": String(chunk.byteLength),
+        "Content-Length": String(end - start + 1),
         "Content-Range": `bytes ${start}-${end}/${total}`,
         "Accept-Ranges": "bytes",
         "Cache-Control": "private, max-age=86400",
       },
     });
   }
+
+  const stream = await openMediaStream(name);
+  if (!stream) return new NextResponse("Not found", { status: 404 });
 
   const headers = new Headers({
     "Content-Type": mime,
@@ -96,5 +101,5 @@ export async function GET(
   if (isDownload) {
     headers.set("Content-Disposition", `attachment; filename="${name}"`);
   }
-  return new NextResponse(new Uint8Array(buffer), { status: 200, headers });
+  return new NextResponse(stream, { status: 200, headers });
 }

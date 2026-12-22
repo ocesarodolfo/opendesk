@@ -26,6 +26,7 @@ export async function POST(
   }
 
   const file = form.get("file");
+  const ptt = form.get("ptt") === "1";
   const caption = typeof form.get("caption") === "string" ? (form.get("caption") as string).trim().slice(0, 1024) : "";
   if (!(file instanceof globalThis.File)) {
     return NextResponse.json({ error: "Arquivo ausente." }, { status: 400 });
@@ -111,6 +112,7 @@ export async function POST(
     },
   });
 
+  let sentExternalId: string | null = null;
   try {
     const { externalId } = await waManager.sendMedia(
       conversation.whatsappNumberId,
@@ -120,8 +122,10 @@ export async function POST(
       wireCaption,
       file.name,
       conversation.contact.jid,
-      mentionedJids.length > 0 ? mentionedJids : undefined
+      mentionedJids.length > 0 ? mentionedJids : undefined,
+      { ptt }
     );
+    sentExternalId = externalId;
     await prisma.message.update({ where: { id: message.id }, data: { externalId } });
   } catch (error) {
     // envio falhou: marca como FAILED e avisa (o arquivo fica, registro da tentativa)
@@ -143,10 +147,25 @@ export async function POST(
     req,
   });
 
+  const payload = {
+    id: message.id,
+    direction: message.direction,
+    content: message.content,
+    status: "SENT",
+    mediaUrl: message.mediaUrl,
+    mediaType: message.mediaType,
+    fileName: message.fileName,
+    groupKey: message.groupKey,
+    externalId: sentExternalId,
+    isInternal: false,
+    createdAt: message.createdAt.toISOString(),
+  };
+
   emitRealtime({
     type: "message:new",
     conversationId: id,
-    message: { ...message, externalId: null, createdAt: message.createdAt, conversationStatus: nextStatus },
+    sectorId: conversation.sectorId,
+    message: { ...payload, conversationStatus: nextStatus },
   });
 
   void auditLog({
@@ -158,16 +177,5 @@ export async function POST(
     req,
   });
 
-  return NextResponse.json({
-    message: {
-      id: message.id,
-      direction: message.direction,
-      content: message.content,
-      status: "SENT",
-      mediaUrl: message.mediaUrl,
-      mediaType: message.mediaType,
-      fileName: message.fileName,
-      createdAt: message.createdAt.toISOString(),
-    },
-  });
+  return NextResponse.json({ message: payload });
 }

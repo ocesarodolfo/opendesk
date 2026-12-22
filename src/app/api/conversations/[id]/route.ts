@@ -16,7 +16,7 @@ const conversationInclude = {
 } as const;
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession();
@@ -35,28 +35,96 @@ export async function GET(
     return NextResponse.json({ error: "Sem permissao para esta conversa." }, { status: 403 });
   }
 
-  const [messages, auditLogs] = await Promise.all([
-    prisma.message.findMany({
-      where: { conversationId: id },
-      orderBy: { createdAt: "asc" },
-      take: 500,
-    }),
-    prisma.auditLog.findMany({
-      where: {
-        entity: "Conversation",
-        entityId: id,
-        action: {
-          in: [
-            AUDIT_ACTIONS.CONVERSA_STATUS,
-            AUDIT_ACTIONS.CONVERSA_ATRIBUICAO,
-            AUDIT_ACTIONS.CONVERSA_SETOR,
-          ],
+  const sp = req.nextUrl.searchParams;
+  const limit = Math.min(Math.max(Number(sp.get("limit") ?? 100) || 100, 10), 200);
+  const before = sp.get("before")?.trim() || null;
+
+  let cursorId: string | undefined;
+  if (before) {
+    const cursorRow = await prisma.message.findFirst({
+      where: { id: before, conversationId: id },
+      select: { id: true },
+    });
+    if (!cursorRow) {
+      return NextResponse.json({ messages: [], hasMore: false, nextCursor: null });
+    }
+    cursorId = cursorRow.id;
+  }
+
+  const rawRowsPromise = prisma.message.findMany({
+    where: { conversationId: id },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {}),
+    take: limit + 1,
+  });
+
+  const auditLogsPromise = before
+    ? Promise.resolve([])
+    : prisma.auditLog.findMany({
+        where: {
+          entity: "Conversation",
+          entityId: id,
+          action: {
+            in: [
+              AUDIT_ACTIONS.CONVERSA_STATUS,
+              AUDIT_ACTIONS.CONVERSA_ATRIBUICAO,
+              AUDIT_ACTIONS.CONVERSA_SETOR,
+            ],
+          },
         },
-      },
-      orderBy: { createdAt: "asc" },
-      take: 200,
-    }),
-  ]);
+        orderBy: { createdAt: "asc" },
+        take: 200,
+      });
+
+  const [rawRows, auditLogs] = await Promise.all([rawRowsPromise, auditLogsPromise]);
+
+  const hasMore = rawRows.length > limit;
+  const messages = rawRows.slice(0, limit).reverse();
+
+  const rawMapped = messages.map((m) => ({
+    id: m.id,
+    direction: m.direction,
+    content: m.content,
+    status: m.status,
+    mediaUrl: m.mediaUrl,
+    mediaType: m.mediaType,
+    fileName: m.fileName,
+    senderName: m.senderName,
+    quotedSnippet: m.quotedSnippet,
+    quotedSender: m.quotedSender,
+    quotedSenderName: m.quotedSenderName,
+    quotedMessageId: m.quotedMessageId,
+    quotedExternalId: m.quotedExternalId,
+    forwarded: m.forwarded,
+    reaction: m.reaction,
+    reactionMine: m.reactionMine,
+    deleted: m.deleted,
+    groupKey: m.groupKey,
+    externalId: m.externalId,
+    isInternal: m.isInternal,
+    transcript: m.transcript,
+    createdAt: m.createdAt.toISOString(),
+  }));
+
+  const finalMessages = conversation.contact.isGroup
+    ? await waManager.resolveStoredGroupMentions(
+        conversation.whatsappNumberId,
+        conversation.contact.jid ?? `${conversation.contact.phone.replace(/\D/g, "")}@g.us`,
+        id,
+        rawMapped,
+        conversation.whatsappNumber.phone
+      )
+    : rawMapped;
+
+  const nextCursor = hasMore && finalMessages.length > 0 ? finalMessages[0].id : null;
+
+  if (before) {
+    return NextResponse.json({
+      messages: finalMessages,
+      hasMore,
+      nextCursor,
+    });
+  }
 
   // resolve nomes de usuarios e setores citados no metadata da auditoria
   const userIds = new Set<string>();
@@ -110,43 +178,12 @@ export async function GET(
     };
   });
 
-  const rawMapped = messages.map((m) => ({
-    id: m.id,
-    direction: m.direction,
-    content: m.content,
-    status: m.status,
-    mediaUrl: m.mediaUrl,
-    mediaType: m.mediaType,
-    fileName: m.fileName,
-    senderName: m.senderName,
-    quotedSnippet: m.quotedSnippet,
-    quotedSender: m.quotedSender,
-    quotedSenderName: m.quotedSenderName,
-    quotedMessageId: m.quotedMessageId,
-    quotedExternalId: m.quotedExternalId,
-    forwarded: m.forwarded,
-    reaction: m.reaction,
-    reactionMine: m.reactionMine,
-    deleted: m.deleted,
-    groupKey: m.groupKey,
-    externalId: m.externalId,
-    createdAt: m.createdAt.toISOString(),
-  }));
-
-  const finalMessages = conversation.contact.isGroup
-    ? await waManager.resolveStoredGroupMentions(
-        conversation.whatsappNumberId,
-        conversation.contact.jid ?? `${conversation.contact.phone.replace(/\D/g, "")}@g.us`,
-        id,
-        rawMapped,
-        conversation.whatsappNumber.phone
-      )
-    : rawMapped;
-
   return NextResponse.json({
     conversation: toConversationDTO(conversation),
     messages: finalMessages,
     events,
+    hasMore,
+    nextCursor,
   });
 }
 

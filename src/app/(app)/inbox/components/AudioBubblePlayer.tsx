@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { transcribeAudio } from "./transcribe-client";
 
 const SPEED_STEPS = [1, 1.25, 1.5, 2];
 const SPEED_LABEL: Record<number, string> = {
@@ -21,9 +22,17 @@ function fmtTime(s: number): string {
 
 /**
  * Player de audio para bolhas de mensagem (claro + escuro, recebida + enviada).
- * Suporta busca por arraste (HTTP Range), controle de velocidade e transcricao local via Web Worker.
+ * Suporta busca por arraste (HTTP Range), controle de velocidade e transcricao local via Web Worker singleton.
  */
-export function AudioBubblePlayer({ src }: { src: string }) {
+export function AudioBubblePlayer({
+  src,
+  initialTranscript,
+  onTranscriptReady,
+}: {
+  src: string;
+  initialTranscript?: string | null;
+  onTranscriptReady?: (text: string) => void | Promise<void>;
+}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -32,25 +41,25 @@ export function AudioBubblePlayer({ src }: { src: string }) {
   const [speedIdx, setSpeedIdx] = useState(0);
   const [scrubbing, setScrubbing] = useState(false);
 
-  // Transcricao local em Web Worker (whisper-tiny)
-  const workerRef = useRef<Worker | null>(null);
-  const [transcript, setTranscript] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<string | null>(initialTranscript ?? null);
+  const [showTranscript, setShowTranscript] = useState(Boolean(initialTranscript));
   const [tState, setTState] = useState<"idle" | "loading" | "error">("idle");
 
   useEffect(() => {
     setPlaying(false);
     setTime(0);
     setDuration(0);
-    setTranscript(null);
+    setTranscript(initialTranscript ?? null);
+    setShowTranscript(Boolean(initialTranscript));
     setTState("idle");
   }, [src]);
 
   useEffect(() => {
-    return () => {
-      workerRef.current?.terminate();
-      workerRef.current = null;
-    };
-  }, []);
+    if (initialTranscript && !transcript) {
+      setTranscript(initialTranscript);
+      setShowTranscript(true);
+    }
+  }, [initialTranscript, transcript]);
 
   function syncDuration(el: HTMLAudioElement) {
     const d = el.duration;
@@ -66,47 +75,22 @@ export function AudioBubblePlayer({ src }: { src: string }) {
     }
   }
 
-  function transcribe() {
+  function handleTranscribeClick() {
     if (transcript) {
-      setTranscript(null);
+      setShowTranscript((prev) => !prev);
       return;
     }
     setTState("loading");
-    try {
-      if (!workerRef.current) {
-        workerRef.current = new Worker(
-          new URL("./transcribe.worker.ts", import.meta.url)
-        );
-        workerRef.current.onmessage = (e: MessageEvent) => {
-          const { ok, text } = (e.data ?? {}) as { ok?: boolean; text?: string };
-          setTState(ok && text ? "idle" : "error");
-          if (ok && text) setTranscript(text);
-        };
-        workerRef.current.onerror = () => setTState("error");
-      }
-      void decodeAndSend(src);
-    } catch {
-      setTState("error");
-    }
-  }
-
-  async function decodeAndSend(audioSrc: string) {
-    try {
-      const ab = await (await fetch(audioSrc)).arrayBuffer();
-      const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(ab);
-      const ch0 = decoded.getChannelData(0);
-      let mono: Float32Array;
-      if (decoded.numberOfChannels > 1) {
-        const ch1 = decoded.getChannelData(1);
-        mono = new Float32Array(ch0.length);
-        for (let i = 0; i < ch0.length; i++) mono[i] = (ch0[i] + ch1[i]) / 2;
-      } else {
-        mono = new Float32Array(ch0);
-      }
-      workerRef.current!.postMessage({ audio: mono }, [mono.buffer]);
-    } catch {
-      setTState("error");
-    }
+    void transcribeAudio(src)
+      .then((text) => {
+        setTranscript(text);
+        setShowTranscript(true);
+        setTState("idle");
+        void onTranscriptReady?.(text);
+      })
+      .catch(() => {
+        setTState("error");
+      });
   }
 
   const hasDuration = Number.isFinite(duration) && duration > 0;
@@ -167,7 +151,6 @@ export function AudioBubblePlayer({ src }: { src: string }) {
         </button>
 
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {/* barra de progresso (clique/arraste para pular) */}
           <div
             ref={barRef}
             role="slider"
@@ -237,11 +220,17 @@ export function AudioBubblePlayer({ src }: { src: string }) {
               </button>
               <button
                 type="button"
-                onClick={transcribe}
-                title={transcript ? "Ocultar transcrição" : "Transcrever áudio"}
+                onClick={handleTranscribeClick}
+                title={
+                  transcript
+                    ? showTranscript
+                      ? "Ocultar transcrição"
+                      : "Mostrar transcrição"
+                    : "Transcrever áudio"
+                }
                 disabled={tState === "loading"}
                 className={`chat-audio-btn rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                  transcript
+                  transcript && showTranscript
                     ? "chat-audio-btn-active bg-sky-700 text-white"
                     : "bg-slate-900/10 text-slate-700 hover:bg-slate-900/15"
                 } ${tState === "loading" ? "animate-pulse" : ""}`}
@@ -278,7 +267,7 @@ export function AudioBubblePlayer({ src }: { src: string }) {
         />
       </div>
 
-      {transcript ? (
+      {transcript && showTranscript ? (
         <p className="chat-audio-transcript border-t border-slate-900/10 pt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">
           {transcript}
         </p>

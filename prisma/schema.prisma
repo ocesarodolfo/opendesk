@@ -149,6 +149,7 @@ model Conversation {
   messages Message[]
 
   @@index([status, lastMessageAt])
+  @@index([closedAt])
   @@index([whatsappNumberId, contactId])
 }
 
@@ -187,6 +188,10 @@ model Message {
   forwarded      Boolean  @default(false)
   // agrupa mensagens de midia enviadas juntas (album de imagens)
   groupKey       String?
+  // nota interna da equipe (nunca enviada ao WhatsApp)
+  isInternal     Boolean  @default(false)
+  // transcricao persistida de mensagens de audio
+  transcript     String?
   createdAt      DateTime @default(now())
 
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

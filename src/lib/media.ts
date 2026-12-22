@@ -1,6 +1,8 @@
 import "server-only";
 import path from "node:path";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { Readable } from "node:stream";
 
 /** Pasta onde os arquivos de midia recebidos/enviados ficam gravados (driver local). */
 export function mediaDir(): string {
@@ -100,6 +102,50 @@ export async function readMediaFile(name: string): Promise<Buffer | null> {
   }
 }
 
+export async function statMediaFile(name: string): Promise<{ size: number } | null> {
+  try {
+    if (storageDriver() === "s3") {
+      const { headObject } = await s3Client();
+      const res = await headObject({ Bucket: s3Bucket(), Key: s3Key(name) });
+      if (typeof res.ContentLength !== "number") return null;
+      return { size: res.ContentLength };
+    }
+    const info = await stat(path.join(mediaDir(), name));
+    if (!info.isFile()) return null;
+    return { size: info.size };
+  } catch {
+    return null;
+  }
+}
+
+export async function openMediaStream(
+  name: string,
+  range?: { start: number; end: number }
+): Promise<ReadableStream<Uint8Array> | null> {
+  try {
+    if (storageDriver() === "s3") {
+      const { getObject } = await s3Client();
+      const res = await getObject({
+        Bucket: s3Bucket(),
+        Key: s3Key(name),
+        ...(range ? { Range: `bytes=${range.start}-${range.end}` } : {}),
+      });
+      return res.Body.transformToWebStream();
+    }
+    const filePath = path.join(mediaDir(), name);
+    const nodeStream = createReadStream(
+      filePath,
+      range ? { start: range.start, end: range.end } : undefined
+    );
+    nodeStream.on("error", () => {
+      /* erro tratado pelo cancelamento/fechamento da resposta HTTP */
+    });
+    return Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
+  } catch {
+    return null;
+  }
+}
+
 export async function deleteMediaFile(name: string): Promise<void> {
   if (storageDriver() === "s3") {
     const { deleteObject } = await s3Client();
@@ -113,7 +159,13 @@ export async function deleteMediaFile(name: string): Promise<void> {
 // --- S3 (client lazy/shared) ---------------------------------------------
 let s3Api: {
   putObject: (x: { Bucket: string; Key: string; Body: Buffer; ContentType: string }) => Promise<unknown>;
-  getObject: (x: { Bucket: string; Key: string }) => Promise<{ Body: { transformToByteArray(): Promise<Uint8Array> } }>;
+  headObject: (x: { Bucket: string; Key: string }) => Promise<{ ContentLength?: number }>;
+  getObject: (x: { Bucket: string; Key: string; Range?: string }) => Promise<{
+    Body: {
+      transformToByteArray(): Promise<Uint8Array>;
+      transformToWebStream(): ReadableStream<Uint8Array>;
+    };
+  }>;
   deleteObject: (x: { Bucket: string; Key: string }) => Promise<unknown>;
 } | null = null;
 
@@ -125,7 +177,7 @@ function s3Bucket(): string {
 
 async function s3Client() {
   if (s3Api) return s3Api;
-  const { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } =
+  const { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } =
     await import("@aws-sdk/client-s3");
   const accessKey = process.env.S3_ACCESS_KEY_ID ?? process.env.AWS_ACCESS_KEY_ID;
   const secretKey = process.env.S3_SECRET_ACCESS_KEY ?? process.env.AWS_SECRET_ACCESS_KEY;
@@ -136,7 +188,13 @@ async function s3Client() {
   });
   s3Api = {
     putObject: (x) => client.send(new PutObjectCommand(x)) as unknown as Promise<unknown>,
-    getObject: (x) => client.send(new GetObjectCommand(x)) as unknown as Promise<{ Body: { transformToByteArray(): Promise<Uint8Array> } }>,
+    headObject: (x) => client.send(new HeadObjectCommand(x)) as unknown as Promise<{ ContentLength?: number }>,
+    getObject: (x) => client.send(new GetObjectCommand(x)) as unknown as Promise<{
+      Body: {
+        transformToByteArray(): Promise<Uint8Array>;
+        transformToWebStream(): ReadableStream<Uint8Array>;
+      };
+    }>,
     deleteObject: (x) => client.send(new DeleteObjectCommand(x)) as unknown as Promise<unknown>,
   };
   return s3Api;

@@ -114,7 +114,7 @@ export async function getReportData(filters: ReportFilters) {
 
   const hasConvScope = Object.keys(convScopeFilter).length > 0;
 
-  const [conversationsInPeriod, messagesInPeriod] = await Promise.all([
+  const [conversationsInPeriod, closedConversationsInPeriod, messagesInPeriod] = await Promise.all([
     prisma.conversation.findMany({
       where: {
         createdAt: dateRangeFilter,
@@ -128,12 +128,26 @@ export async function getReportData(filters: ReportFilters) {
         assignedUserId: true,
         sector: { select: { name: true } },
         assignedUser: { select: { name: true } },
-        messages: { select: { direction: true, createdAt: true } },
+        messages: {
+          where: { isInternal: false },
+          select: { direction: true, createdAt: true },
+        },
       },
       orderBy: { createdAt: "asc" },
     }),
+    prisma.conversation.findMany({
+      where: {
+        closedAt: dateRangeFilter,
+        ...convScopeFilter,
+      },
+      select: {
+        id: true,
+        assignedUser: { select: { name: true } },
+      },
+    }),
     prisma.message.findMany({
       where: {
+        isInternal: false,
         createdAt: dateRangeFilter,
         ...(hasConvScope ? { conversation: convScopeFilter } : {}),
       },
@@ -142,9 +156,7 @@ export async function getReportData(filters: ReportFilters) {
   ]);
 
   const created = conversationsInPeriod.length;
-  const closedInPeriod = conversationsInPeriod.filter(
-    (c) => c.closedAt && c.closedAt >= fromDate && (!toDate || c.closedAt <= toDate)
-  ).length;
+  const closedInPeriod = closedConversationsInPeriod.length;
   const incoming = messagesInPeriod.filter((m) => m.direction === "INCOMING").length;
   const outgoing = messagesInPeriod.filter((m) => m.direction === "OUTGOING").length;
 
@@ -174,10 +186,13 @@ export async function getReportData(filters: ReportFilters) {
   for (const c of conversationsInPeriod) {
     if (!c.assignedUser) continue;
     const row = byAgent.get(c.assignedUser.name) ?? { closed: 0, assigned: 0 };
-    if (c.closedAt && c.closedAt >= fromDate && (!toDate || c.closedAt <= toDate)) {
-      row.closed += 1;
-    }
     row.assigned += 1;
+    byAgent.set(c.assignedUser.name, row);
+  }
+  for (const c of closedConversationsInPeriod) {
+    if (!c.assignedUser) continue;
+    const row = byAgent.get(c.assignedUser.name) ?? { closed: 0, assigned: 0 };
+    row.closed += 1;
     byAgent.set(c.assignedUser.name, row);
   }
 

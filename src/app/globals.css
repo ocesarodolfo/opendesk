@@ -338,3 +338,28 @@ html.dark .chat-bubble-out .chat-quote .chat-mention {
   color: #a7f3d0;
 }
 
+/* nota interna (visivel somente para a equipe) */
+html.dark .chat-bubble-internal {
+  background-color: #2e240e;
+  border-color: #6b4e16;
+  color: #fef3c7;
+}
+html.dark .chat-internal-badge {
+  color: #fcd34d;
+}
+html.dark .chat-composer-internal {
+  background-color: #2b2112;
+  border-color: #6b4e16;
+}
+html.dark .chat-voice-bar {
+  background-color: #2e151d;
+  border-color: #6b2636;
+  color: #fecdd3;
+}
+html.dark .border-amber-300 {
+  border-color: #6b4e16;
+}
+html.dark .hover\:bg-amber-100:hover {
+  background-color: #3d2e11;
+}
+

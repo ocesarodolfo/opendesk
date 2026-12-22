@@ -3,14 +3,10 @@
 // ---------------------------------------------------------------------------
 // Web Worker da transcricao de audio (whisper-tiny, WASM): a inferencia roda
 // AQUI (fora da thread principal) para NAO travar a tela do painel.
-// AudioContext NAO existe em worker: o PCM 16kHz chega PRONTO do caller
-// (decodeAudioData + resample ficam na thread principal).
-// Modelo baixado pelo cliente no 1o uso (cache do browser); nada vai pro banco.
+// Compartilhado como singleton por aba via transcribe-client.ts.
 // ---------------------------------------------------------------------------
 import { pipeline, env } from "@xenova/transformers";
 
-// SEM tentativa local (evita 404 "/models/..." no servidor Next): modelo e
-// pesos vem da Hugging Face; binarios de WASM do CDN oficial da lib
 env.allowLocalModels = false;
 env.remoteHost = "https://huggingface.co/";
 env.backends.onnx.wasm.wasmPaths =
@@ -18,7 +14,6 @@ env.backends.onnx.wasm.wasmPaths =
 
 type AsrOut = { text?: string } | { text?: string }[];
 
-// self sem tipagem DOM/Worker morta (lib do worker nao configurada no tsconfig)
 const ctx = self as unknown as {
   onmessage: ((e: MessageEvent) => void) | null;
   postMessage: (m: unknown) => void;
@@ -40,8 +35,8 @@ async function getAsr() {
 }
 
 ctx.onmessage = async (e: MessageEvent) => {
-  const { audio } = (e.data ?? {}) as { audio?: Float32Array };
-  if (!audio) return;
+  const { id, audio } = (e.data ?? {}) as { id?: string; audio?: Float32Array };
+  if (!audio || !id) return;
   try {
     const p = await getAsr();
     const out = (await p(audio, {
@@ -51,8 +46,8 @@ ctx.onmessage = async (e: MessageEvent) => {
       task: "transcribe",
     })) as AsrOut;
     const first = (Array.isArray(out) ? out[0] : out) as { text?: string };
-    ctx.postMessage({ ok: true, text: (first.text ?? "").trim() });
+    ctx.postMessage({ id, ok: true, text: (first.text ?? "").trim() });
   } catch (err) {
-    ctx.postMessage({ ok: false, error: String(err) });
+    ctx.postMessage({ id, ok: false, error: String(err) });
   }
 };

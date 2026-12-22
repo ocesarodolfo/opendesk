@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useRef, useState } from "react";
-import { History } from "lucide-react";
+import { History, Lock } from "lucide-react";
 import {
   IconBan,
   IconFile,
@@ -55,6 +55,10 @@ export type MessageItem = {
   externalId?: string | null;
   /** album de midia: imagens enviadas juntas compartilham esta chave */
   groupKey?: string | null;
+  /** nota interna da equipe (nao enviada ao WhatsApp) */
+  isInternal?: boolean;
+  /** transcricao persistida de mensagens de audio */
+  transcript?: string | null;
 };
 
 /* =========================================================================
@@ -169,6 +173,7 @@ export function MessageBubble({
   onDelete,
   onReply,
   onJumpToQuote,
+  onSaveTranscript,
 }: {
   message: MessageItem;
   mentionNames?: string[];
@@ -180,7 +185,40 @@ export function MessageBubble({
   onReply?: (message: MessageItem) => void;
   /** rolar ate a mensagem citada ao clicar na citacao */
   onJumpToQuote?: (message: MessageItem) => void;
+  /** persistir transcricao de audio */
+  onSaveTranscript?: (message: MessageItem, transcript: string) => void;
 }) {
+  if (message.isInternal) {
+    return (
+      <div className="mb-1.5 flex justify-end">
+        <div
+          id={`msg-${message.id}`}
+          className="chat-bubble-internal max-w-[78%] rounded-2xl rounded-tr-sm border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm text-slate-900 shadow-sm"
+        >
+          <p className="chat-internal-badge mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-amber-800">
+            <Lock className="h-3 w-3 shrink-0" aria-hidden />
+            <span>Nota interna</span>
+            {message.senderName ? (
+              <span className="font-normal">· {message.senderName}</span>
+            ) : null}
+          </p>
+          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          <p className="chat-internal-badge mt-1 flex items-center justify-end gap-1 text-right text-xs text-amber-800">
+            {message.pending ? (
+              <span title="Salvando">
+                <IconClock className="inline h-3.5 w-3.5" />
+              </span>
+            ) : null}
+            {new Date(message.createdAt).toLocaleTimeString("pt-BR", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const isOut = message.direction === "OUTGOING";
   const isVisualMedia =
     !!message.mediaUrl &&
@@ -251,7 +289,13 @@ export function MessageBubble({
         />
       );
     } else if (message.mediaType?.startsWith("audio/")) {
-      body = <AudioBubblePlayer src={src} />;
+      body = (
+        <AudioBubblePlayer
+          src={src}
+          initialTranscript={message.transcript}
+          onTranscriptReady={(text) => onSaveTranscript?.(message, text)}
+        />
+      );
     } else {
       body = (
         <a
@@ -730,6 +774,7 @@ export function MessageList({
   onDelete,
   onReply,
   onQuoteNotFound,
+  onSaveTranscript,
 }: {
   messages: MessageItem[];
   events?: AuditEventItem[];
@@ -739,6 +784,7 @@ export function MessageList({
   onDelete?: (message: MessageItem) => void;
   onReply?: (message: MessageItem) => void;
   onQuoteNotFound?: () => void;
+  onSaveTranscript?: (message: MessageItem, transcript: string) => void;
 }) {
   const blocks: MessageItem[][] = [];
   let current: MessageItem[] = [];
@@ -746,7 +792,7 @@ export function MessageList({
 
   for (const m of messages) {
     const hasMedia = !!m.mediaUrl && (m.mediaType ?? "").startsWith("image/");
-    const groups = hasMedia && !m.pending && !!m.groupKey ? m.groupKey : null;
+    const groups = hasMedia && !m.pending && !m.isInternal && !!m.groupKey ? m.groupKey : null;
     if (groups && (current.length === 0 || runningKey === groups)) {
       current.push(m);
       runningKey = groups;
@@ -850,6 +896,7 @@ export function MessageList({
               onDelete={onDelete}
               onReply={onReply}
               onJumpToQuote={jumpToQuote}
+              onSaveTranscript={onSaveTranscript}
             />
           );
 

@@ -76,8 +76,8 @@ export async function PATCH(req: NextRequest) {
     data: { assignedUserId },
   });
 
-  for (const id of targetIds) {
-    emitRealtime({ type: "conversation:update", conversationId: id });
+  for (const c of allowed) {
+    emitRealtime({ type: "conversation:update", conversationId: c.id, sectorId: c.sectorId });
   }
 
   void auditLog({

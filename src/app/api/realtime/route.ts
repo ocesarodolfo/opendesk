@@ -6,9 +6,9 @@ export const dynamic = "force-dynamic";
 
 // eventos no escopo do usuario: ADMIN tudo; agente, seus setores + sem setor
 function inScope(scope: SectorScope, event: RealtimeEvent): boolean {
-  if (event.type !== "message:new" && event.type !== "conversation:update") return true;
+  if (event.type === "connected" || event.type === "connection:update") return true;
   if (scope.kind === "ALL") return true;
-  if (event.sectorId === undefined || event.sectorId === null) return true;
+  if (event.sectorId === null) return true;
   return scope.sectorIds.includes(event.sectorId);
 }
 
