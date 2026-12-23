@@ -16,6 +16,17 @@ function normalizeOutboundPhone(raw: string): string | null {
   return digits;
 }
 
+function brazilPhoneVariants(phone: string): string[] {
+  const out = new Set<string>([phone]);
+  // 55 + DDD (2) + 9 + 8 digitos (13) <-> 55 + DDD (2) + 8 digitos (12)
+  if (phone.startsWith("55") && phone.length === 13 && phone[4] === "9") {
+    out.add(`${phone.slice(0, 4)}${phone.slice(5)}`);
+  } else if (phone.startsWith("55") && phone.length === 12) {
+    out.add(`${phone.slice(0, 4)}9${phone.slice(4)}`);
+  }
+  return [...out];
+}
+
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Nao autenticado" }, { status: 401 });
@@ -119,6 +130,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const whatsappNumberId =
     typeof body.whatsappNumberId === "string" ? body.whatsappNumberId.trim() : "";
+  const contactId =
+    typeof body.contactId === "string" ? body.contactId.trim() : "";
   const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
   const rawName = typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
   const initialMessage =
@@ -127,12 +140,17 @@ export async function POST(req: NextRequest) {
   if (!whatsappNumberId) {
     return NextResponse.json({ error: "Selecione o número de WhatsApp." }, { status: 400 });
   }
-  const phone = normalizeOutboundPhone(rawPhone);
-  if (!phone) {
-    return NextResponse.json(
-      { error: "Informe um telefone válido com DDD (10 a 15 dígitos)." },
-      { status: 400 }
-    );
+
+  let phone = "";
+  if (!contactId) {
+    const normalized = normalizeOutboundPhone(rawPhone);
+    if (!normalized) {
+      return NextResponse.json(
+        { error: "Informe um telefone válido com DDD (10 a 15 dígitos)." },
+        { status: 400 }
+      );
+    }
+    phone = normalized;
   }
 
   const number = await prisma.whatsAppNumber.findUnique({
@@ -151,8 +169,29 @@ export async function POST(req: NextRequest) {
   const prefix = number.prefixAgent ? `[${session.name}]\n` : "";
   const fullText = initialMessage ? `${prefix}${initialMessage}` : "";
 
-  const existingContact = await prisma.contact.findUnique({ where: { phone } });
-  const targetJid = existingContact?.jid ?? `${phone}@s.whatsapp.net`;
+  let existingContact = null;
+  if (contactId) {
+    existingContact = await prisma.contact.findUnique({ where: { id: contactId } });
+    if (!existingContact) {
+      return NextResponse.json({ error: "Contato inexistente." }, { status: 404 });
+    }
+    phone = existingContact.phone;
+  } else {
+    existingContact = await prisma.contact.findUnique({ where: { phone } });
+    if (!existingContact) {
+      const variants = brazilPhoneVariants(phone);
+      if (variants.length > 1) {
+        existingContact = await prisma.contact.findFirst({
+          where: { phone: { in: variants }, isGroup: false },
+        });
+        if (existingContact) phone = existingContact.phone;
+      }
+    }
+  }
+
+  const targetJid =
+    existingContact?.jid ??
+    (existingContact?.isGroup ? `${phone}@g.us` : `${phone}@s.whatsapp.net`);
 
   let sentExternalId: string | null = null;
   if (fullText) {
@@ -311,7 +350,7 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json(
-    { ...toConversationDTO(fullConversation), unreadCount: 0 },
+    { ...toConversationDTO(fullConversation), unreadCount: 0, reusedExisting: !createdNew },
     { status: createdNew ? 201 : 200 }
   );
 }

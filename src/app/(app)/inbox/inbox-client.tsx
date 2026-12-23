@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Lock,
+  MessageSquarePlus,
   MessageSquareText,
   Mic,
   PanelRight,
@@ -77,6 +78,7 @@ export default function InboxClient() {
   const [sectorsList, setSectorsList] = useState<SectorOption[]>([]);
   const [numbersList, setNumbersList] = useState<NumberOption[]>([]);
   const [newConvOpen, setNewConvOpen] = useState(false);
+  const [startingNewConv, setStartingNewConv] = useState(false);
   const [movingSector, setMovingSector] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -151,6 +153,15 @@ export default function InboxClient() {
     void fetch("/api/tags")
       .then((r) => (r.ok ? r.json() : []))
       .then((list: TagItem[]) => setTagOptions(list));
+
+    const deepLinkConvId = new URLSearchParams(window.location.search).get("conversationId");
+    if (deepLinkConvId) {
+      setOpeningId(deepLinkConvId);
+      void fetch(`/api/conversations/${deepLinkConvId}/read`, { method: "POST" }).catch(() => null);
+      void loadDetail(deepLinkConvId).finally(() => setOpeningId(null));
+      window.history.replaceState(null, "", "/inbox");
+    }
+
     return () => window.removeEventListener(SOUND_EVENT, sync);
   }, []);
 
@@ -690,6 +701,41 @@ export default function InboxClient() {
     }
   }
 
+  async function startNewConversationForContact(conv: ConversationItem) {
+    if (startingNewConv) return;
+    setStartingNewConv(true);
+    try {
+      const res = await fetch("/api/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          whatsappNumberId: conv.whatsappNumberId,
+          contactId: conv.contactId,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.id) {
+        showToast(data?.error ?? "Não foi possível iniciar nova conversa.", "erro");
+        return;
+      }
+      const created = data as ConversationItem & { reusedExisting?: boolean };
+      if (statusFilter === "CLOSED") setStatusFilter("ALL");
+      setConversations((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+      openConversation(created);
+      showToast(
+        created.reusedExisting
+          ? "Conversa ativa já existente aberta."
+          : "Nova conversa iniciada.",
+        "sucesso"
+      );
+      setTimeout(() => composerRef.current?.focus(), 0);
+    } catch {
+      showToast("Erro de conexão ao iniciar conversa.", "erro");
+    } finally {
+      setStartingNewConv(false);
+    }
+  }
+
   async function act(action: "take" | "close" | "reopen") {
     if (!selected) return;
     const status = action === "close" ? "CLOSED" : "OPEN";
@@ -1216,10 +1262,22 @@ export default function InboxClient() {
                   </Button>
                 )}
                 {c?.status === "CLOSED" && (
-                  <Button size="sm" onClick={() => void act("reopen")}>
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-                    <span>Reabrir</span>
-                  </Button>
+                  <>
+                    <Button
+                      variant="whatsapp"
+                      size="sm"
+                      disabled={startingNewConv}
+                      onClick={() => void startNewConversationForContact(c)}
+                      title="Iniciar uma nova conversa mantendo este histórico encerrado"
+                    >
+                      <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden />
+                      <span>{startingNewConv ? "Iniciando..." : "Nova conversa"}</span>
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => void act("reopen")}>
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                      <span>Reabrir</span>
+                    </Button>
+                  </>
                 )}
                 {c?.contactIsGroup && (
                   <Button
@@ -1264,6 +1322,19 @@ export default function InboxClient() {
                   className="font-semibold text-emerald-700 hover:underline"
                 >
                   Assumir agora
+                </button>
+              </div>
+            )}
+            {c?.status === "CLOSED" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-1.5 text-xs text-slate-600">
+                <span>Conversa encerrada — inicie uma nova para manter este histórico fechado.</span>
+                <button
+                  type="button"
+                  disabled={startingNewConv}
+                  onClick={() => void startNewConversationForContact(c)}
+                  className="font-semibold text-sky-700 hover:underline disabled:opacity-50"
+                >
+                  Iniciar nova conversa
                 </button>
               </div>
             )}
@@ -1769,8 +1840,10 @@ export default function InboxClient() {
         onClose={() => setNewConvOpen(false)}
         numbers={numbersList}
         onCreated={(conv) => {
+          if (statusFilter === "CLOSED") setStatusFilter("ALL");
           setConversations((prev) => [conv, ...prev.filter((item) => item.id !== conv.id)]);
           openConversation(conv);
+          setTimeout(() => composerRef.current?.focus(), 0);
         }}
       />
 

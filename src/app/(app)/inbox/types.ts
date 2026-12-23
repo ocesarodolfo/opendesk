@@ -13,6 +13,7 @@ export type ConversationItem = {
   contactPhone: string;
   contactId: string;
   contactIsGroup: boolean;
+  whatsappNumberId: string;
   numberLabel: string;
   prefixAgent?: boolean;
   sectorId: string | null;

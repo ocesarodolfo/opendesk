@@ -11,6 +11,7 @@ export type ConversationDTO = {
   contactPhone: string;
   contactId: string;
   contactIsGroup: boolean;
+  whatsappNumberId: string;
   numberLabel: string;
   // numero tem "identificar atendente" ativo (prefixo nas mensagens enviadas)
   prefixAgent?: boolean;
@@ -78,6 +79,7 @@ export function toConversationDTO(c: ConversationFull): ConversationDTO {
     contactPhone: c.contact.phone,
     contactId: c.contact.id,
     contactIsGroup: c.contact.isGroup,
+    whatsappNumberId: c.whatsappNumberId,
     numberLabel: c.whatsappNumber.label,
     prefixAgent: c.whatsappNumber.prefixAgent,
     sectorId: c.sectorId,

@@ -90,3 +90,40 @@ export async function PATCH(
     return NextResponse.json({ error: "Nao foi possivel salvar o contato." }, { status: 500 });
   }
 }
+
+// Excluir contato (somente ADMIN; cascade remove conversas, mensagens e etiquetas)
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "Nao autenticado" }, { status: 401 });
+  if (session.role !== "ADMIN") {
+    return NextResponse.json(
+      { error: "Apenas administradores excluem contatos." },
+      { status: 403 }
+    );
+  }
+
+  const { id } = await params;
+  const existing = await prisma.contact.findUnique({
+    where: { id },
+    select: { id: true, name: true, pushName: true, phone: true, isGroup: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Contato inexistente." }, { status: 404 });
+  }
+
+  await prisma.contact.delete({ where: { id } });
+
+  void auditLog({
+    action: AUDIT_ACTIONS.CONTATO_EXCLUIDO,
+    entity: "Contact",
+    entityId: id,
+    detail: `excluido ${existing.isGroup ? "grupo" : "contato"} "${existing.name ?? existing.pushName ?? existing.phone}" (${existing.phone})`,
+    session,
+    req,
+  });
+
+  return NextResponse.json({ ok: true });
+}

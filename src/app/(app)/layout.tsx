@@ -4,6 +4,7 @@ import AppShell from "./app-shell";
 
 const NAV = [
   { href: "/inbox", label: "Inbox", adminOnly: false },
+  { href: "/contatos", label: "Contatos", adminOnly: false },
   { href: "/dashboard", label: "Dashboard", adminOnly: false },
   { href: "/relatorios", label: "Relatórios", adminOnly: true },
   { href: "/numeros", label: "Números WhatsApp", adminOnly: false },

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  BookUser,
   Building2,
   Inbox,
   LayoutDashboard,
@@ -24,6 +25,7 @@ export type SidebarNavItem = {
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   "/inbox": Inbox,
+  "/contatos": BookUser,
   "/dashboard": LayoutDashboard,
   "/relatorios": BarChart3,
   "/numeros": Phone,

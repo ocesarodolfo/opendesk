@@ -366,7 +366,92 @@ try {
     `status=${rangeRes.status} body=${rangeRes.text} range=${rangeRes.headers["content-range"]}`
   );
 
-  // 9) Revogacao imediata de sessao ao inativar usuario
+  // 9) Encerrar conversa e iniciar NOVA conversa com o mesmo contato (sem reabrir a anterior)
+  const closeConvRes = await request("PATCH", `/api/conversations/${createdConv.id}`, {
+    cookie: agentALogin.cookie,
+    body: { status: "CLOSED" },
+  });
+  assert("encerra conversa A antes de iniciar nova", closeConvRes.status === 200);
+
+  const contactsARes = await request("GET", `/api/contacts?q=${encodeURIComponent(outPhone)}`, {
+    cookie: agentALogin.cookie,
+  });
+  const contactsAIds = JSON.parse(contactsARes.text).map((c) => c.id);
+  const contactsBRes = await request("GET", `/api/contacts?q=${encodeURIComponent(outPhone)}`, {
+    cookie: agentBLogin.cookie,
+  });
+  const contactsBIds = JSON.parse(contactsBRes.text).map((c) => c.id);
+  assert(
+    "GET /api/contacts respeita escopo de setor",
+    contactsARes.status === 200 &&
+      contactsAIds.includes(createdConv.contactId) &&
+      !contactsBIds.includes(createdConv.contactId)
+  );
+
+  const newFromClosedRes = await request("POST", "/api/conversations", {
+    cookie: agentALogin.cookie,
+    body: { whatsappNumberId: numberA.id, contactId: createdConv.contactId },
+  });
+  const newFromClosed = JSON.parse(newFromClosedRes.text);
+  if (newFromClosed?.id && newFromClosed.id !== createdConv.id) {
+    cleanup.conversationIds.push(newFromClosed.id);
+  }
+  const prevConvDb = await prisma.conversation.findUnique({
+    where: { id: createdConv.id },
+    select: { status: true, closedAt: true },
+  });
+  assert(
+    "POST /api/conversations com contactId cria nova conversa e mantem anterior CLOSED",
+    newFromClosedRes.status === 201 &&
+      newFromClosed.id !== createdConv.id &&
+      newFromClosed.status === "OPEN" &&
+      newFromClosed.reusedExisting === false &&
+      prevConvDb?.status === "CLOSED" &&
+      prevConvDb?.closedAt !== null,
+    `status=${newFromClosedRes.status} newId=${newFromClosed?.id} oldStatus=${prevConvDb?.status}`
+  );
+
+  // 9b) CRUD de contatos (POST, duplicata 409, GET paginado, DELETE 403/200)
+  const manualPhone = `55278${String(stamp).slice(-8)}`;
+  const createContactRes = await request("POST", "/api/contacts", {
+    cookie: agentALogin.cookie,
+    body: { phone: manualPhone, name: `Contato Manual ${stamp}` },
+  });
+  const manualContact = JSON.parse(createContactRes.text);
+  if (manualContact?.id) cleanup.contactIds.push(manualContact.id);
+  assert("POST /api/contacts cria contato manual", createContactRes.status === 201, `status=${createContactRes.status}`);
+
+  const dupContactRes = await request("POST", "/api/contacts", {
+    cookie: agentALogin.cookie,
+    body: { phone: manualPhone, name: "Duplicado" },
+  });
+  assert("POST /api/contacts bloqueia duplicata (409)", dupContactRes.status === 409, `status=${dupContactRes.status}`);
+
+  const pagedContactsRes = await request("GET", `/api/contacts?page=1&limit=10&q=${encodeURIComponent(manualPhone)}`, {
+    cookie: adminCookie,
+  });
+  const pagedContacts = JSON.parse(pagedContactsRes.text);
+  assert(
+    "GET /api/contacts?page=1 retorna formato paginado",
+    pagedContactsRes.status === 200 &&
+      Array.isArray(pagedContacts.items) &&
+      typeof pagedContacts.total === "number" &&
+      typeof pagedContacts.totalPages === "number" &&
+      pagedContacts.items.some((c) => c.id === manualContact.id)
+  );
+
+  const delContactAgentRes = await request("DELETE", `/api/contacts/${manualContact.id}`, {
+    cookie: agentALogin.cookie,
+  });
+  assert("DELETE /api/contacts/[id] bloqueia AGENT (403)", delContactAgentRes.status === 403, `status=${delContactAgentRes.status}`);
+
+  const delContactAdminRes = await request("DELETE", `/api/contacts/${manualContact.id}`, {
+    cookie: adminCookie,
+  });
+  assert("DELETE /api/contacts/[id] permite ADMIN (200)", delContactAdminRes.status === 200, `status=${delContactAdminRes.status}`);
+  cleanup.contactIds = cleanup.contactIds.filter((id) => id !== manualContact.id);
+
+  // 10) Revogacao imediata de sessao ao inativar usuario
   const deactivateRes = await request("PATCH", `/api/users/${agentA.id}`, {
     cookie: adminCookie,
     body: { active: false },
