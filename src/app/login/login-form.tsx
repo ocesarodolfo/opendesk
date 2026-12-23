@@ -23,7 +23,7 @@ export default function LoginForm() {
         body: JSON.stringify({ email, password }),
       });
       if (res.ok) {
-        router.replace("/dashboard");
+        router.replace("/inbox");
         router.refresh();
       } else {
         const data = await res.json().catch(() => null);

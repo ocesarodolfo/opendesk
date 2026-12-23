@@ -275,6 +275,8 @@ export async function POST(req: NextRequest) {
         content: fullText,
         externalId: sentExternalId,
         status: "SENT",
+        senderName: session.name,
+        sentByUserId: session.sub,
         createdAt: now,
       },
     });
@@ -288,6 +290,8 @@ export async function POST(req: NextRequest) {
         direction: message.direction,
         content: message.content,
         status: message.status,
+        senderName: message.senderName,
+        sentByUserId: message.sentByUserId,
         externalId: message.externalId,
         isInternal: false,
         createdAt: message.createdAt.toISOString(),

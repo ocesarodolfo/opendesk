@@ -105,6 +105,8 @@ export async function POST(
       mediaType: mime,
       fileName: file.name || null,
       status: "SENT",
+      senderName: session.name,
+      sentByUserId: session.sub,
       groupKey:
         typeof form.get("groupKey") === "string"
           ? (form.get("groupKey") as string).slice(0, 64) || null
@@ -152,6 +154,8 @@ export async function POST(
     direction: message.direction,
     content: message.content,
     status: "SENT",
+    senderName: message.senderName,
+    sentByUserId: message.sentByUserId,
     mediaUrl: message.mediaUrl,
     mediaType: message.mediaType,
     fileName: message.fileName,

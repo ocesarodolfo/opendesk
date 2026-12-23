@@ -90,6 +90,7 @@ export async function GET(
     mediaType: m.mediaType,
     fileName: m.fileName,
     senderName: m.senderName,
+    sentByUserId: m.sentByUserId,
     quotedSnippet: m.quotedSnippet,
     quotedSender: m.quotedSender,
     quotedSenderName: m.quotedSenderName,

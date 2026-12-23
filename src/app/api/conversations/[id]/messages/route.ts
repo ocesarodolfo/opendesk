@@ -184,6 +184,7 @@ export async function POST(
         direction: "OUTGOING",
         isInternal: true,
         senderName: session.name,
+        sentByUserId: session.sub,
         content: text,
         status: "SENT",
         viewed: true,
@@ -196,6 +197,7 @@ export async function POST(
       content: message.content,
       status: message.status,
       senderName: message.senderName,
+      sentByUserId: message.sentByUserId,
       isInternal: true,
       createdAt: message.createdAt.toISOString(),
     };
@@ -291,6 +293,8 @@ export async function POST(
         externalId,
         status: "SENT",
         isInternal: false,
+        senderName: session.name,
+        sentByUserId: session.sub,
         quotedSnippet:
           typeof body.replySnippet === "string" && body.replySnippet.trim()
             ? body.replySnippet.trim().slice(0, 200)
@@ -316,6 +320,8 @@ export async function POST(
       direction: message.direction,
       content: message.content,
       status: message.status,
+      senderName: message.senderName,
+      sentByUserId: message.sentByUserId,
       quotedSnippet: message.quotedSnippet,
       quotedSenderName: message.quotedSenderName,
       quotedMessageId: message.quotedMessageId,

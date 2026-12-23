@@ -32,6 +32,7 @@ model User {
 
   memberships            SectorMembership[]
   assignedConversations  Conversation[]     @relation("AssignedUser")
+  sentMessages           Message[]          @relation("SentMessages")
   pushSubscriptions      PushSubscription[]
 }
 
@@ -196,8 +197,11 @@ model Message {
 
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   conversationId String
+  sentByUser     User?        @relation("SentMessages", fields: [sentByUserId], references: [id], onDelete: SetNull)
+  sentByUserId   String?
 
   @@index([conversationId, createdAt])
+  @@index([sentByUserId])
 }
 
 // ---------------------------------------------------------------------

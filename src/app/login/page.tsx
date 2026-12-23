@@ -6,7 +6,7 @@ import LoginForm from "./login-form";
 
 export default async function LoginPage() {
   const session = await getSession();
-  if (session) redirect("/dashboard");
+  if (session) redirect("/inbox");
 
   return (
     <main className="flex min-h-screen items-center justify-center p-4">

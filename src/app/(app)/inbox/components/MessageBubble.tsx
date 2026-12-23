@@ -35,6 +35,7 @@ export type MessageItem = {
   mediaType?: string | null;
   fileName?: string | null;
   senderName?: string | null;
+  sentByUserId?: string | null;
   quotedSnippet?: string | null;
   quotedSender?: string | null;
   /** nome resolvido do autor da mensagem citada (grupo/participante/contato) */
@@ -458,6 +459,14 @@ export function MessageBubble({
                 <IconSmile className="h-3.5 w-3.5 text-slate-600" />
               </button>
             ) : null}
+            {isOut && !message.deleted && message.senderName ? (
+              <span
+                className="max-w-[140px] truncate font-medium"
+                title={`Enviada por ${message.senderName}`}
+              >
+                {message.senderName} ·
+              </span>
+            ) : null}
             {message.status === "FAILED" ? "falhou" : ""}
             {new Date(message.createdAt).toLocaleTimeString("pt-BR", {
               hour: "2-digit",
@@ -680,6 +689,14 @@ function AlbumBubble({
               !caption ? "mt-0.5" : ""
             } text-right text-xs ${failed && !pending ? META_FAILED : isOut ? META_OUT : META_IN}`}
           >
+            {isOut && !allDeleted && first.senderName ? (
+              <span
+                className="max-w-[140px] truncate font-medium"
+                title={`Enviada por ${first.senderName}`}
+              >
+                {first.senderName} ·
+              </span>
+            ) : null}
             {failed && !pending ? "falhou" : ""}
             {new Date(first.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
             {isOut && !failed ? (

@@ -277,6 +277,31 @@ try {
   assert("POST nota interna funciona sem WA conectado", noteRes.status === 200, `status=${noteRes.status}`);
   const noteData = JSON.parse(noteRes.text);
   assert("nota interna retornada com isInternal=true", noteData.message?.isInternal === true);
+  assert(
+    "mensagem enviada registra sentByUserId e senderName",
+    noteData.message?.sentByUserId === agentA.id && noteData.message?.senderName === agentA.name,
+    `sentByUserId=${noteData.message?.sentByUserId} senderName=${noteData.message?.senderName}`
+  );
+  const detAfterNote = JSON.parse(
+    (await request("GET", `/api/conversations/${createdConv.id}?limit=10`, { cookie: adminCookie })).text
+  );
+  const persistedNote = detAfterNote.messages?.find((m) => m.id === noteData.message?.id);
+  assert(
+    "GET /api/conversations/[id] expoe sentByUserId e senderName",
+    persistedNote?.sentByUserId === agentA.id && persistedNote?.senderName === agentA.name
+  );
+
+  // Redirecionamento padrao para /inbox
+  const rootRedir = await request("GET", "/", { cookie: adminCookie });
+  const loginRedir = await request("GET", "/login", { cookie: adminCookie });
+  assert(
+    "raiz / e /login autenticado redirecionam para /inbox",
+    [302, 307, 308].includes(rootRedir.status) &&
+      String(rootRedir.headers.location || "").endsWith("/inbox") &&
+      [302, 307, 308].includes(loginRedir.status) &&
+      String(loginRedir.headers.location || "").endsWith("/inbox"),
+    `root=${rootRedir.status}:${rootRedir.headers.location} login=${loginRedir.status}:${loginRedir.headers.location}`
+  );
 
   const listAfterNote = await request("GET", `/api/conversations?q=${encodeURIComponent(outPhone)}`, {
     cookie: agentALogin.cookie,
